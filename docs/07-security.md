@@ -160,7 +160,11 @@ bind 进入视图，merged-/usr 保留 `/bin`、`/sbin`、`/lib*` 兼容软链�
 `prompt/snapshot` 的 `snapshotId` 和 `sections` 元数据也按内核结构做静态检测：它们是 16 位哈希或
 固定段落 id，不是正文。若让随机哈希进入跨事件流，它可能与已发布的公开前缀拼成完整凭据形状，再被
 下一段元数据补全并清空状态，随后真正的正文尾部就会以明文发布；同名 `sections` 出现在模型可控的
-`args` 里时仍必须走跨事件门，不能按名字豁免。
+`args` 里时仍必须走跨事件门，不能按名字豁免。根层合法 64 位小写十六进制 `sha256`（`fs/read` 与
+private `tool/output`）和 `source_sha`（知识卡绑定）同样只做静态检测；畸形 `source_sha` 仍走流式门。
+checkpoint 也只豁免根 `entries` 数组直接对象元素里的合法 `sha256`，不穿透额外数组层；entry 的
+`path` 仍走流式门，模型可控 `args` 里的同名 `entries` / `sha256` 不享受豁免。普通 JSON 门与
+工具输出门共用同一套根层结构判定，避免两个外发入口对元数据的处理漂移。
 命中密钥形状的
 （`api_key = "sk-…"`、`Bearer`/`Basic` 认证头、PEM/SSH2/PGP 私钥头、`X-*-Token` 之类）换成 `[REDACTED:<label>]`，
 并在同一条事件上盖 `redacted: N`。N 是来源处理与本次发生变化的字符串字段计数之和，不保证等于秘密的

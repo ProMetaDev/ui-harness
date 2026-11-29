@@ -163,7 +163,7 @@ fn key_words(name: &str) -> Vec<String> {
 }
 
 /// 结构元数据只做静态凭据检测，不参与跨事件前缀缓存。仅限内核生成的
-/// ID、状态与配置字段；路径、文件名和产物名是模型可控输入，必须走流式门。
+/// ID、状态、配置与既有哈希字段；路径、文件名和产物名是模型可控输入，必须走流式门。
 fn key_is_structural(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     matches!(
@@ -213,6 +213,24 @@ fn key_is_structural(name: &str) -> bool {
             | "redacted"
             | "exitcode"
     )
+}
+
+fn is_lower_hex_sha256(value: &Json) -> bool {
+    let Json::Str(text) = value else {
+        return false;
+    };
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// 根层结构判定。source_sha 来自知识卡 front-matter，只有合法 64 位小写
+/// 十六进制才按内核哈希处理；畸形或模型可控的同名值仍必须走跨事件门。
+fn root_key_is_structural(key: &str, value: &Json) -> bool {
+    key_is_structural(key)
+        || key == "sections"
+        || ((key == "sha256" || key == "source_sha") && is_lower_hex_sha256(value))
 }
 
 /// 值长得像凭据吗（用在键名式判据上）。
@@ -843,7 +861,7 @@ impl StreamRedactor {
     /// 只做静态检测；嵌套的 `args` / `effects` 全是模型可控正文，不能按字段名豁免。
     /// PEM 的未闭合块也在整个会话内保持状态。
     pub fn redact_json(&mut self, value: &mut Json) -> usize {
-        self.redact_json_inner(value, true, true)
+        self.redact_json_inner(value, true, true, false)
     }
 
     /// 在根对象的 `text` 字段原位置推进一段原始正文。工具输出需要先看见截断的
@@ -869,8 +887,7 @@ impl StreamRedactor {
                     continue;
                 }
             }
-            let structural = key_is_structural(key);
-            hits += self.redact_json_inner(value, !structural, false);
+            hits += self.redact_root_field(key, value, true);
         }
         hits
     }
@@ -882,7 +899,36 @@ impl StreamRedactor {
         (safe, changed)
     }
 
-    fn redact_json_inner(&mut self, value: &mut Json, stream_text: bool, root: bool) -> usize {
+    fn redact_root_field(&mut self, key: &str, value: &mut Json, stream_text: bool) -> usize {
+        if key == "entries" {
+            return self.redact_checkpoint_entries(value, stream_text);
+        }
+        let structural = root_key_is_structural(key, value);
+        self.redact_json_inner(value, stream_text && !structural, false, false)
+    }
+
+    /// 只豁免 checkpoint 根 entries 数组的直接对象元素。额外数组层、args 里的
+    /// 同名结构都不能继承这个身份；entry 的 path 也仍按模型可控内容处理。
+    fn redact_checkpoint_entries(&mut self, value: &mut Json, stream_text: bool) -> usize {
+        let Json::Arr(items) = value else {
+            return self.redact_json_inner(value, stream_text, false, false);
+        };
+        items
+            .iter_mut()
+            .map(|item| match item {
+                Json::Obj(_) => self.redact_json_inner(item, stream_text, false, true),
+                _ => self.redact_json_inner(item, stream_text, false, false),
+            })
+            .sum()
+    }
+
+    fn redact_json_inner(
+        &mut self,
+        value: &mut Json,
+        stream_text: bool,
+        root: bool,
+        checkpoint_entry: bool,
+    ) -> usize {
         match value {
             Json::Str(text) => {
                 let safe = if stream_text {
@@ -900,7 +946,7 @@ impl StreamRedactor {
             }
             Json::Arr(items) => items
                 .iter_mut()
-                .map(|item| self.redact_json_inner(item, stream_text, false))
+                .map(|item| self.redact_json_inner(item, stream_text, false, false))
                 .sum(),
             Json::Obj(items) => {
                 let mut hits = 0usize;
@@ -912,13 +958,16 @@ impl StreamRedactor {
                             continue;
                         }
                     }
-                    // `sections` 只出现在内核生成的 prompt/snapshot 事件里，
-                    // 数组内是段落 id、owner、volatility 等元数据。它们不是正文：
-                    // 若让段落 id 接入跨事件流，前一段遗留的候选会被元数据补全
-                    // 并清空，后面真正的正文尾部反而以明文发布。
-                    let structural = root && (key_is_structural(key) || key == "sections");
+                    if root {
+                        hits += self.redact_root_field(key, value, stream_text);
+                        continue;
+                    }
+                    // checkpoint 直接 entry 的合法 sha256 是内核元数据；path 仍走
+                    // 流式门，args 里同名结构也不会进入 checkpoint_entry 分支。
+                    let structural =
+                        checkpoint_entry && key == "sha256" && is_lower_hex_sha256(value);
                     let child_stream = stream_text && !structural;
-                    hits += self.redact_json_inner(value, child_stream, false);
+                    hits += self.redact_json_inner(value, child_stream, false, false);
                 }
                 hits
             }
@@ -1443,6 +1492,134 @@ mod tests {
             "跨事件尾部不能明文外发: {}",
             tail
         );
+        assert!(tail.contains("[REDACTED:aws key]"), "{}", tail);
+    }
+
+    #[test]
+    fn root_sha256_metadata_cannot_consume_a_published_prefix() {
+        // fs/read 与 private tool/output 的根层 sha256 是内核生成的 64 位十六进制。
+        // 随机以 a 开头时不能和已发布的 AKI 拼成凭据并清空前缀，否则后续正文尾部会漏。
+        const HASH: &str = "a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927";
+        let mut stream = StreamRedactor::default();
+        let mut first = J::obj(vec![("content", J::s("AKI"))]); // allowlist secret（测试夹具，非真凭据）
+        assert_eq!(stream.redact_json(&mut first), 0);
+
+        let mut event = J::obj(vec![("sha256", J::s(HASH))]);
+        assert_eq!(stream.redact_json(&mut event), 0);
+        assert_eq!(event.str_at("sha256"), Some(HASH));
+
+        let tail = stream.push("AWEBASSISTANTTEST12"); // allowlist secret（测试夹具，非真凭据）
+        assert!(tail.contains("[REDACTED:aws key]"), "{}", tail);
+    }
+
+    #[test]
+    fn checkpoint_sha256_metadata_cannot_consume_a_published_prefix() {
+        // checkpoint/auto 的 entries[].sha256 是嵌套内核元数据；只豁免这一层，
+        // entry 的 path 仍走流式门，args 里同名结构也仍走流式门。
+        const HASH: &str = "a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927";
+        let mut stream = StreamRedactor::default();
+        let mut first = J::obj(vec![("content", J::s("AKI"))]); // allowlist secret（测试夹具，非真凭据）
+        assert_eq!(stream.redact_json(&mut first), 0);
+
+        let mut checkpoint = J::obj(vec![(
+            "entries",
+            J::Arr(vec![J::obj(vec![
+                ("path", J::s("notes.txt")),
+                ("sha256", J::s(HASH)),
+                ("bytes", J::n(12.0)),
+            ])]),
+        )]);
+        assert_eq!(stream.redact_json(&mut checkpoint), 0);
+        assert_eq!(
+            checkpoint
+                .arr_at("entries")
+                .and_then(|items| items.first())
+                .and_then(|entry| entry.str_at("sha256")),
+            Some(HASH)
+        );
+
+        let tail = stream.push("AWEBASSISTANTTEST12"); // allowlist secret（测试夹具，非真凭据）
+        assert!(tail.contains("[REDACTED:aws key]"), "{}", tail);
+    }
+
+    #[test]
+    fn nested_sha256_remains_model_controlled_content() {
+        const HASH: &str = "a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927";
+        let mut stream = StreamRedactor::default();
+        let mut first = J::obj(vec![("args", J::obj(vec![("note", J::s("AKI"))]))]); // allowlist secret（测试夹具，非真凭据）
+        assert_eq!(stream.redact_json(&mut first), 0);
+
+        let mut second = J::obj(vec![(
+            "args",
+            J::obj(vec![(
+                "entries",
+                J::Arr(vec![J::obj(vec![("sha256", J::s(HASH))])]),
+            )]),
+        )]);
+        assert!(
+            stream.redact_json(&mut second) > 0,
+            "模型可控的嵌套 sha256 不能借内核字段名绕过跨事件门"
+        );
+    }
+
+    #[test]
+    fn source_sha_hash_metadata_cannot_consume_a_published_prefix() {
+        const HASH: &str = "a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927";
+        let mut stream = StreamRedactor::default();
+        let mut first = J::obj(vec![("content", J::s("AKI"))]); // allowlist secret（测试夹具，非真凭据）
+        assert_eq!(stream.redact_json(&mut first), 0);
+
+        let mut event = J::obj(vec![("source_sha", J::s(HASH))]);
+        assert_eq!(stream.redact_json(&mut event), 0);
+        assert_eq!(event.str_at("source_sha"), Some(HASH));
+
+        let tail = stream.push("AWEBASSISTANTTEST12"); // allowlist secret（测试夹具，非真凭据）
+        assert!(tail.contains("[REDACTED:aws key]"), "{}", tail);
+    }
+
+    #[test]
+    fn invalid_source_sha_remains_model_controlled_content() {
+        let mut stream = StreamRedactor::default();
+        let mut first = J::obj(vec![("content", J::s("AKI"))]); // allowlist secret（测试夹具，非真凭据）
+        assert_eq!(stream.redact_json(&mut first), 0);
+
+        let mut event = J::obj(vec![("source_sha", J::s("a".repeat(63)))]);
+        assert!(
+            stream.redact_json(&mut event) > 0,
+            "只有合法 64 位小写十六进制 source_sha 才是内核哈希元数据"
+        );
+    }
+
+    #[test]
+    fn checkpoint_hash_exemption_is_limited_to_direct_entries() {
+        const HASH: &str = "a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927";
+        let mut stream = StreamRedactor::default();
+        let mut first = J::obj(vec![("content", J::s("AKI"))]); // allowlist secret（测试夹具，非真凭据）
+        assert_eq!(stream.redact_json(&mut first), 0);
+
+        let mut event = J::obj(vec![(
+            "entries",
+            J::Arr(vec![J::Arr(vec![J::obj(vec![("sha256", J::s(HASH))])])]),
+        )]);
+        assert!(
+            stream.redact_json(&mut event) > 0,
+            "checkpoint 哈希豁免不能穿透额外数组层"
+        );
+    }
+
+    #[test]
+    fn streamed_text_entry_shares_checkpoint_metadata_rules() {
+        const HASH: &str = "a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927a5fb5ae60570e927";
+        let mut stream = StreamRedactor::default();
+        let mut first = J::obj(vec![("content", J::s("AKI"))]); // allowlist secret（测试夹具，非真凭据）
+        assert_eq!(stream.redact_json(&mut first), 0);
+
+        let mut event = J::obj(vec![(
+            "entries",
+            J::Arr(vec![J::obj(vec![("sha256", J::s(HASH))])]),
+        )]);
+        assert_eq!(stream.redact_json_with_text(&mut event, "", true), 0);
+        let tail = stream.push("AWEBASSISTANTTEST12"); // allowlist secret（测试夹具，非真凭据）
         assert!(tail.contains("[REDACTED:aws key]"), "{}", tail);
     }
 

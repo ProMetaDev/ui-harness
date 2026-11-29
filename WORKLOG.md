@@ -1,5 +1,19 @@
 # Worklog
 
+## 2026-11-29 · 内核哈希元数据脱敏泄漏收口
+
+- 独立复核发现同一 completion-and-clear 泄漏类仍存在于根层 `sha256`（`fs/read`、
+  private `tool/output`）、合法 64 位十六进制 `source_sha`（知识卡绑定）与 checkpoint
+  `entries[].sha256`：随机以 `a` 开头时会消费已发布前缀并清空状态，后续真实凭据尾部可明文外发。
+- 根层合法 `sha256` / `source_sha` 与 checkpoint 根 `entries` 数组直接对象元素里的合法
+  `sha256` 改为只做静态检测；不穿透额外数组层。entry 的 `path`、畸形 `source_sha`、模型可控
+  `args` 里的同名 `entries` / `sha256` 仍走跨事件门；普通 JSON 门与工具输出门共用根层判定。
+- 新增 7 条确定性回归；修复前根字段、checkpoint、`source_sha`、额外数组层与工具输出入口
+  均按预期失败，嵌套模型字段守卫通过。WSL Rust 1.100.0 全量测试 269 passed / 0 failed /
+  1 ignored；文档 79/79；密钥扫描通过；原 Hub 泄漏回归 200/200。
+- **v3 最终 RC 作废**（SHA-256 `cfe2f668b172de9f4fda22d794295ff91c8e44e6bfc55dfde26f1ccf47957a5d`）：
+  不启动 soak/benchmark、不创建 tag；需从修复后的干净提交重冻 v4 并重新验收。
+
 ## 2026-11-28 · Linux CI 快照元数据脱敏泄漏修复
 
 - Linux CI 的 `hub_publishes_only_journal_safe_content_after_an_external_writer` 不是抖动：
