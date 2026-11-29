@@ -97,7 +97,7 @@
         嵌套模型可控字段不再按结构键名豁免；PEM 正文与 Bearer/Basic/AWS 分片受保护；
         审批卡复用 tool/request 的 Journal 安全副本，原始 args 不再重复进入审批事件
         真实 provider 小规模 pilot/修改任务已跑；Qwen3 正式评测探针已通过，
-        10 仓库 × 120 任务正绑定最终 v2 二进制运行
+        10 仓库 × 120 任务正绑定最终 v4 二进制运行
         仍未：最终 RC 24h soak 与正式 120 任务完成、真实 IdP、S3 Object Lock
 ```
 

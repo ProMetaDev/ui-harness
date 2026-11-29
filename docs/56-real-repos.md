@@ -7,11 +7,11 @@
 > 当前框架会输出 `report.json`、`report.md` 与 `run-manifest.json`；早期 pilot/change
 > 只留下叙述性记录，原始报告未归档，复现证据弱于后续运行。
 >
-> 2026-11-28 RC 验收中，10 仓库 × 120 任务的固定 commit 输入、独立任务工作区和执行脚本
-> 已就绪。真实 Qwen3 provider 探针通过后，正式评测已绑定最终 v2 RC（UI SHA-256
-> `08d1f6d42d498e1ce89c62195815386b15c5346de63024bdd273612576708436`）运行；
+> 2026-11-29 RC 验收中，10 仓库 × 120 任务的固定 commit 输入、独立任务工作区和执行脚本
+> 已就绪。真实 Qwen3 provider 探针通过后，正式评测已绑定最终 v4 RC（UI SHA-256
+> `e5140d8240f2b51efadc1c4d73b1359f2aa92b536f3e65379f78d3fff0051607`）运行；
 > 同 SHA 的有效探针记录会被复用，其余任务各自使用新的固定 commit 工作区。证据见
-> `out/bench/rc-0.3.0-final-rust1.100-clean-20261128-qwen3-v2/`。
+> `out/bench/rc-0.3.0-final-rust1.100-clean-20261128-qwen3-v4/`。
 
 相关文件：
 

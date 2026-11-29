@@ -78,11 +78,12 @@ bash tools/soak_status.sh /tmp/ui-soak-24h-state.json
   - workspace/journal/state/log 位于 WSL 持久目录
     `/home/fairy/ui-release-evidence/0.3.0-16ac9c0/soak/`，不放 `/tmp`；
   - 末态为 `phase=interrupted`，`lastError=interrupted by signal (round=70)`，runner 已停止。
-- 24h soak（0.3.0 最终 v2 RC）：**运行中，尚未通过**；
-  - 2026-11-28 启动，使用审批卡 P1 修复后重新冻结的 Linux release；
-  - 二进制 SHA-256：`08d1f6d42d498e1ce89c62195815386b15c5346de63024bdd273612576708436`；
+- 24h soak（0.3.0 最终 v4 RC，`ff19617`）：**运行中，尚未通过**；
+  - 2026-11-29 启动，使用内核哈希元数据脱敏修复后从干净提交重新冻结的 Linux release；
+  - 二进制 SHA-256：`e5140d8240f2b51efadc1c4d73b1359f2aa92b536f3e65379f78d3fff0051607`；
   - 目标是累计活跃 86400 秒；workspace/journal/state/log 位于 WSL 持久目录
-    `/home/fairy/ui-release-evidence/0.3.0-final-rust1.100-clean-20261128-v2/soak/`；
+    `/home/fairy/ui-release-evidence/0.3.0-final-rust1.100-clean-20261128-v4/soak/`；
+  - v2/v3 RC 因后续安全修复作废，不承接本次最终验收；
   - 只有 `phase=passed` 才计入最终验收，运行中不提前宣称通过。
 
 ## 边界
