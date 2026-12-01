@@ -27,6 +27,20 @@ export CARGO_TARGET_DIR="$UI_TARGET_DIR"
 export UI_BIN="$UI_TARGET_DIR/release/ui"
 # 构建副本也读主仓库的 git 元数据：版本号才反映真实提交（副本里没有 .git）
 export UI_GIT_DIR="$UI_ROOT"
+
+# WSL 里 worktree 的 .git 可能写着 Windows 路径（gitdir: X:/...），git 读不懂，
+# 于是依赖 `git ls-files` / `git rev-parse` 的守卫就报出**假红**：
+# verify_docs.sh 会说"文档引用了不入库的脚本"，而脚本其实好好在库里。
+# 这里统一翻成 GIT_DIR/GIT_WORK_TREE；普通 checkout 上 git 本来就正常，自动跳过。
+if ! git -C "$UI_ROOT" rev-parse --git-dir >/dev/null 2>&1 \
+  && [ -f "$UI_ROOT/.git" ] && command -v wslpath >/dev/null 2>&1; then
+  ui_gitdir=$(sed -n 's/^gitdir:[[:space:]]*//p' "$UI_ROOT/.git" | head -1)
+  if [ -n "$ui_gitdir" ]; then
+    export GIT_DIR="$(wslpath -u "$ui_gitdir")"
+    export GIT_WORK_TREE="$UI_ROOT"
+  fi
+  unset ui_gitdir
+fi
 export UI_WIN_BIN="$UI_BUILD_DIR/target/x86_64-pc-windows-gnu/release/ui.exe"
 
 # 找一个空闲端口：测试脚本不再写死 7802/7799 这类端口，避免残留进程导致偶发红
