@@ -6,7 +6,8 @@
   1. 校验仓库：路径存在、是目录、非空、相对路径不得用 `..` 逃出 repos 文件所在目录；
   2. 每个仓库跑一次 `ui index --workspace <repo>`，记录文件数/符号数/耗时；
   3. 每个任务跑 `ui run --workspace <repo> --task <prompt> --yes`，记录 rc、tokens、
-     工具调用数、耗时、工作区实际变化的文件；
+     工具调用数、耗时、工作区实际变化的文件；`category=code-modification` 或
+     `require_write: true` 的任务追加 `--require-write`，由内核兜底“必须成功写”；
   4. 每个任务跑 `ui verify --workspace <repo> --journal <本次日志>`，并做 expect 判定。
 
 没有 provider（`--provider-cmd` / `--mock` / `--provider`）或显式 `--dry-run` 时，
@@ -36,6 +37,11 @@ from pathlib import Path
 
 SCHEMA = 2
 DEFAULT_TIMEOUT = 600
+
+# 修改类任务的判定：`category` 是任务自己声明的类别，只有这一个值有内建含义。
+# `require_write` 显式出现时优先于 category（true/false 都算显式覆盖）。
+CATEGORY_CODE_MODIFICATION = "code-modification"
+WRITE_REQUIRED_REASON = "write_required"
 MAX_SCAN_FILES = 200000
 MAX_CHANGED_RECORDS = 200
 TAIL_CHARS = 4000
@@ -218,7 +224,33 @@ def load_tasks(path):
                 "tasks[%d]（%s）声明了 changed/changed_any，必须提供 verify 命令；"
                 "否则无法证明修改正确" % (i, task_id)
             )
-        out.append({"id": task_id, "prompt": prompt, "expect": expect, "verify": verify})
+        category = row.get("category")
+        if category is None:
+            category = ""
+        elif not isinstance(category, str) or not category.strip():
+            raise Fatal("tasks[%d].category 必须是非空字符串或省略" % i)
+        else:
+            category = category.strip()
+        explicit = row.get("require_write")
+        if explicit is not None and not isinstance(explicit, bool):
+            raise Fatal("tasks[%d].require_write 必须是 true/false 或省略" % i)
+        if explicit is None:
+            # 没写就用 category 的默认值；只读任务保持原行为，不加任何写要求。
+            require_write = category == CATEGORY_CODE_MODIFICATION
+            require_write_source = "category" if require_write else "default"
+        else:
+            # 显式值优先：`require_write: false` 能压掉 code-modification 的默认值。
+            require_write = explicit
+            require_write_source = "explicit"
+        out.append({
+            "id": task_id,
+            "prompt": prompt,
+            "expect": expect,
+            "verify": verify,
+            "category": category,
+            "require_write": require_write,
+            "require_write_source": require_write_source,
+        })
     return out
 
 
@@ -863,6 +895,9 @@ def base_task_row(task, index_no):
         "promptChars": len(task["prompt"]),
         "promptSha256": sha256_text(task["prompt"]),
         "expectSpec": task.get("expect"),
+        "category": task.get("category") or "",
+        "requireWrite": bool(task.get("require_write")),
+        "requireWriteSource": task.get("require_write_source") or "default",
         "status": "pending",
         "statusReason": "",
         "error": None,
@@ -918,9 +953,43 @@ def task_verify_command(task, repo, timeout_sec):
     }
 
 
+def classify_write_requirement(task, reason, rc, changed_rows):
+    """把 require-write 的实际结果归成可引用的口径。
+
+    `outcome` 只描述**观察到的事实**，不替代内核判定：
+      - not_enforced：没启用，保持只读行为；
+      - written：启用且有工作区变化；
+      - write_required：内核以 `write_required` 结束本轮（没成功写）；
+      - missing_write：启用、run 却以 done 结束且快照零变化——内核没拦住，
+        常见原因是这个 ui 版本还不认 `--require-write`，必须当成红灯而不是成功；
+      - incomplete：启用但 run 以别的原因结束（超时/模型错误等），归到那次失败里。
+    """
+    enabled = bool(task.get("require_write"))
+    written = [row["path"] for row in changed_rows]
+    if not enabled:
+        outcome = "not_enforced"
+    elif reason == WRITE_REQUIRED_REASON:
+        outcome = "write_required"
+    elif written:
+        outcome = "written"
+    elif rc == 0 and reason == "done":
+        outcome = "missing_write"
+    else:
+        outcome = "incomplete"
+    return {
+        "enforced": enabled,
+        "source": task.get("require_write_source") or "default",
+        "outcome": outcome,
+        "kernelReason": reason or "",
+        "changedCount": len(changed_rows),
+        "writtenFiles": written[:MAX_CHANGED_RECORDS],
+    }
+
+
 def run_task(repo_rec, repo, task, ctx, task_index, attempt=1):
     row = base_task_row(task, task_index)
     row["indexOk"] = True
+    require_write = bool(task.get("require_write"))
 
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", task["id"])[:40] or "task"
     journal_rel = ".ui/bench/%02d-%s.jsonl" % (task_index, safe)
@@ -944,6 +1013,10 @@ def run_task(repo_rec, repo, task, ctx, task_index, attempt=1):
         cmd.extend(["--mock", ctx["mock"]])
     elif ctx["provider"]:
         cmd.extend(["--provider", ctx["provider"]])
+    if require_write:
+        # 只加在 `ui run` 自己的 argv 上。它是内核开关，不是 provider 参数：
+        # provider 命令（UI_MODEL_CMD）保持原文，报告也不记录命令原文。
+        cmd.append("--require-write")
 
     extra_excludes = ([ctx["out"]] if _under_any(ctx["out"], [str(repo.resolve())]) else [])
     before, scan_before = snapshot_workspace(repo, extra_excludes)
@@ -966,6 +1039,7 @@ def run_task(repo_rec, repo, task, ctx, task_index, attempt=1):
         tool_calls = journal["toolStarts"]
 
     changed_rows, changed_count = diff_workspace(before, after)
+    write_requirement = classify_write_requirement(task, reason, run["rc"], changed_rows)
 
     row["run"] = {
         "skipped": False,
@@ -979,6 +1053,8 @@ def run_task(repo_rec, repo, task, ctx, task_index, attempt=1):
         "steps": steps,
         "reason": reason,
         "done": run["rc"] == 0 and reason == "done",
+        "requireWrite": require_write,
+        "writeRequirement": write_requirement,
         "journal": journal_rel,
         "answerChars": len(answer),
         "answerSha256": sha256_text(answer),
@@ -1047,7 +1123,16 @@ def run_task(repo_rec, repo, task, ctx, task_index, attempt=1):
     elif run["rc"] != 0:
         failures.append("run rc=%s%s" % (run["rc"], "（%s）" % reason if reason else ""))
     if run["rc"] == 0 and reason != "done":
-        failures.append("run 结束原因不是 done（%s）" % (reason or "未知"))
+        if reason == WRITE_REQUIRED_REASON:
+            failures.append(
+                "run 结束于 write_required：require-write 生效，本轮没有成功写入文件"
+                "（内核兜底，未进入 done）")
+        else:
+            failures.append("run 结束原因不是 done（%s）" % (reason or "未知"))
+    if write_requirement["outcome"] == "missing_write":
+        failures.append(
+            "run 以 done 结束，但运行前后工作区快照没有变化："
+            "require-write 已启用却没观察到写入（ui 可能不认 require-write，或写入被撤销）")
     if not row["verify"].get("ok"):
         failures.append("verify 未通过")
     if row["taskVerify"].get("skipped") is False and not row["taskVerify"].get("ok"):
@@ -1136,6 +1221,13 @@ def summarize(report):
             "attempts": sum(int(t.get("attempts") or 1) for t in executed),
             "tokens": total_tokens,
             "tokensKnown": tokens_known,
+            "requireWrite": sum(1 for t in tasks if t.get("requireWrite")),
+            "writeRequired": sum(1 for t in tasks
+                                 if (t.get("run") or {}).get("reason") == WRITE_REQUIRED_REASON),
+            "missingWrite": sum(
+                1 for t in tasks
+                if ((t.get("run") or {}).get("writeRequirement") or {}).get("outcome")
+                == "missing_write"),
         },
         "index": {
             "ok": sum(1 for r in repos if (r.get("index") or {}).get("error") is None
@@ -1200,6 +1292,11 @@ def write_report_md(report, path):
         s["tasks"].get("attempts", 0), s["tasks"].get("retried", 0),
         s["tasks"].get("tokens", 0), s["tasks"].get("tokensKnown", 0),
         s["tasks"].get("executed", 0)))
+    lines.append("- require-write：启用 %d 个任务；run 以 write_required 结束 %d 个；"
+                 "启用但快照零变化 %d 个。" % (
+                     s["tasks"].get("requireWrite", 0),
+                     s["tasks"].get("writeRequired", 0),
+                     s["tasks"].get("missingWrite", 0)))
     lines.append("")
 
     for repo in report["repos"]:
@@ -1230,10 +1327,22 @@ def write_report_md(report, path):
         lines.append("")
         if not repo["tasks"]:
             continue
-        lines.append("| task | status | attempts | run rc | tokens | calls | changed | verify | expect | ms |")
-        lines.append("|---|---|---:|---:|---:|---:|---:|---|---|---:|")
+        lines.append("| task | status | attempts | run rc | tokens | calls | changed | require-write | verify | expect | ms |")
+        lines.append("|---|---|---:|---:|---:|---:|---:|---|---|---|---:|")
         for task in repo["tasks"]:
             run = task.get("run") or {}
+            rw = (run.get("writeRequirement") or {})
+            rw_outcome = rw.get("outcome")
+            if run.get("skipped"):
+                rw_txt = "planned" if task.get("requireWrite") else "-"
+            elif not run.get("requireWrite"):
+                rw_txt = "-"
+            elif rw_outcome == "write_required":
+                rw_txt = "write_required"
+            elif rw_outcome == "missing_write":
+                rw_txt = "no-write"
+            else:
+                rw_txt = "on"
             verify = task.get("verify") or {}
             expect = task.get("expect") or {}
             expect_txt = "n/a"
@@ -1247,13 +1356,14 @@ def write_report_md(report, path):
             retry = task.get("retry") or {}
             if retry.get("used"):
                 tokens_txt = "%s / %s" % (tokens_txt or "?", retry.get("totalTokens", "?"))
-            lines.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            lines.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
                 md_escape(task["id"]), md_escape(task["status"]),
                 task.get("attempts", 0 if run.get("skipped") else 1),
                 "" if run.get("rc") is None else run.get("rc"),
                 tokens_txt,
                 "" if run.get("toolCalls") is None else run.get("toolCalls"),
                 task.get("changedCount", 0),
+                rw_txt,
                 verify_txt, expect_txt,
                 run.get("durationMs", "")))
             if task.get("failureReasons"):
@@ -1266,6 +1376,8 @@ def write_report_md(report, path):
     for note in report.get("notes", []):
         lines.append("- %s" % note)
     lines.append("- `expect.passed=null` 表示没有 expect 或处于 dry-run，不是“通过”。")
+    lines.append("- `require-write` 列：`-` 未启用、`on` 启用且观察到写入、"
+                 "`write_required` 内核以未成功写入结束、`no-write` 启用但快照零变化（红灯）。")
     lines.append("- 本报告不出具“通过/不通过”总评，也不与 SWE-bench 等榜单比较。")
     lines.append("")
     path.write_text("\n".join(lines), encoding="utf-8")
@@ -1557,12 +1669,13 @@ def run_bench(args):
                 row["expect"] = {"passed": None, "checks": [], "reason": row["statusReason"]}
                 eprint("ERROR repo=%s task=%s：%s" % (rec["name"], task["id"], exc))
             rec["tasks"].append(row)
-            eprint("TASK repo=%s task=%s status=%s run_rc=%s tokens=%s calls=%s changed=%s" % (
+            eprint("TASK repo=%s task=%s status=%s run_rc=%s tokens=%s calls=%s changed=%s rw=%s" % (
                 rec["name"], task["id"], row["status"],
                 (row.get("run") or {}).get("rc"),
                 (row.get("run") or {}).get("tokens"),
                 (row.get("run") or {}).get("toolCalls"),
-                row.get("changedCount")))
+                row.get("changedCount"),
+                ((row.get("run") or {}).get("writeRequirement") or {}).get("outcome") or "-"))
 
     if dry_run:
         report["notes"] = [
@@ -1571,6 +1684,8 @@ def run_bench(args):
             "要得到真实结果：配置 provider（--provider-cmd/--mock/--provider）后去掉 --dry-run 重跑。",
             "--mock 是脚本化模型，只验证管线，不是模型能力评测。",
             "占位符 REPLACE_ME 的仓库被 SKIP，不产生结果。",
+            "修改类任务（category=code-modification 或 require_write:true）在 real 模式会追加"
+            " `ui run --require-write`；dry-run 没有 run，所以表里只标 planned。",
             "报告不记录 provider 命令原文、环境变量或 API key；只记录 UI_BIN 与版本。",
             "run-manifest.json 记录 report.json/report.md、archive/ 下每个任务的证据文件与输入指纹；SHA256SUMS 可 `sha256sum -c` 校验。",
         ]
@@ -1580,6 +1695,11 @@ def run_bench(args):
             "单任务失败被隔离并记录，不会中断其他任务；任务失败是评测数据，不等同于工具崩溃。",
             "changedFiles 由运行前后工作区 size+mtime 快照得出，不读取 git 历史；被 .gitignore 的文件也算。",
             "tokens 优先取 ui run 状态行，取不到才用 journal 中 prompt/snapshot 的 tokens 求和。",
+            "修改类任务（category=code-modification 或 require_write:true）会追加"
+            " `ui run --require-write`；require_write:false 显式关闭。该开关只进 ui run 的 argv，"
+            "不进 provider 命令（UI_MODEL_CMD），也不作为 provider key。",
+            "run.reason=write_required 表示内核兜底拒绝“本轮没有成功写入”，任务不计成功；"
+            "run.writeRequirement 记录启用、来源与观察结果。",
             "报告不记录 provider 命令原文、环境变量或 API key；只记录 UI_BIN 与版本。",
             "run-manifest.json 记录 report.json/report.md、archive/ 下每个任务的证据文件与输入指纹；SHA256SUMS 可 `sha256sum -c` 校验。",
         ]
@@ -1610,7 +1730,8 @@ def build_parser():
     p = argparse.ArgumentParser(
         description="真实多仓库评测框架（index / run / verify / expect，全部记录实际观察值）")
     p.add_argument("--repos", required=True, help="repos JSON（数组：name/path/commit?/language?/loc?）")
-    p.add_argument("--tasks", required=True, help="tasks JSON（数组：id/prompt/expect?/verify?）")
+    p.add_argument("--tasks", required=True,
+                   help="tasks JSON（数组：id/prompt/category?/require_write?/expect?/verify?）")
     p.add_argument("--ui", help="ui 可执行文件路径（默认 UI_BIN 或 PATH 里的 ui）")
     p.add_argument("--provider", help="传给 ui run 的 --provider 名字（仓库需有 .ui/providers.json）")
     p.add_argument("--provider-cmd", help="设置 UI_MODEL_CMD 的模型命令；原文不写入报告")
