@@ -103,6 +103,15 @@ secret.read/net.fetch 被仲裁"）——它说得对，所以我们现在明确
 它补的是"**说了要执行，但没说做了什么**"这个缺口；它**不能**替代 OS 沙箱——
 观测是事后记账，沙箱是事前阻止。
 
+## `--require-write` 的边界
+
+`ui run --require-write` 只回答"这一轮有没有成功的文件写"，不改变任何权限判断：
+策略拒绝、用户拒绝、审批不可用都按原样返回失败，不会被记成"写过"，也不能借这个开关
+换工具重试。它计的是**成功的 `fs.write` 效果**（`fs_write` / `fs_edit` / `fs_append` /
+`fs_mv` / `patch` 与插件声明的文件写）；`shell` / 插件 / MCP 的 `proc.exec` 只声明
+"要不要执行"，内部实际写没写不在声明里，因此**不算**——否则一条 `ls` 就能满足要求。
+零写收工时它注入一次提示，仍不写就以 `turn/end.reason = "write_required"` 结束并让
+`ui run` 退非零；`write/required` 事件只带 `turn` 与 `stage`，不重复路径。
 
 ## OS 沙箱（Linux 读侧最小根 + Landlock）
 

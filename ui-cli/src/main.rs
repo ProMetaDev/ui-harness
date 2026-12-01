@@ -129,6 +129,7 @@ impl Args {
             "prune",
             "raw",
             "reconcile",
+            "require-write",
             "rollback",
             "strict",
             "version",
@@ -1221,6 +1222,8 @@ fn help() -> String {
      ui policy --effect fs.write --target /etc/passwd\n\
      ui preview --cols 84 --rows 22   渲染一帧界面（不需要终端）\n\n\
      通用参数: --workspace PATH  --task-file PATH  --max-tokens N  --max-calls N  --max-steps N  --yes\n\
+     写要求:   ui run --require-write   本轮必须至少有一次成功的文件写（fs_write/fs_edit/fs_append/fs_mv）；\n\
+              零写收工时注入一次提示，仍不写则以 write_required 结束并退非零（默认关）\n\
      审阅:     ui run --checkpoint 在开跑前存基线；之后用 ui diff / ui review / ui revert\n\
               自动基线默认开启（每个 turn 首次写操作前），--no-auto-checkpoint 关闭\n\
      隐私:     --private PATH（可重复，也可 a;b 一条给多个）或 UI_PRIVATE=\"a;b\"\n\
@@ -2334,6 +2337,9 @@ fn cmd_run(args: &Args) -> Result<i32, String> {
     if args.flag("no-auto-checkpoint") {
         agent.auto_checkpoint = false;
     }
+    // 只有显式 `--require-write` 才把"零写收工"当失败；默认 `ui run` 的读-only
+    // 任务、chat/TUI 与 worker 行为完全不变。
+    agent.require_write = args.flag("require-write");
     agent.mode = mode_from(args);
     attach_mcp(&mut agent, args)?;
     attach_plugins(&mut agent, args)?;
