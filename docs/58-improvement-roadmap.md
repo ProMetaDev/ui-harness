@@ -28,10 +28,10 @@
 | E7 | 结束原因 | 同上 `runEndReasons` | done 117、step_budget 3 |
 | E8 | 评测产物留存 | `out/bench/…/runs/<repo>/<task>/` 只有 `report.json` / `report.md` / `run-manifest.json` / `stdout.txt` / `answers/`；WSL 侧 `find /home/fairy/ui-bench -name journal.jsonl` **为空** | 120 份 run 级 journal 未归档 |
 | E9 | 任务口径 | `out/bench/…/tasks/axios.json` 的 `axios-m01-JoinUrlPath` | 要求"在 `lib/utils.js` **末尾**实现函数"，并在实现前后原样保留两行标记——本质是**插入**任务 |
-| E10 | 0.3.1 的实现（本分支，写作时未提交） | `out/worktrees/edit-recovery-031-valid`，分支 `fix/0.3.1-edit-recovery`：领先 main 0 个提交、落后 2 个，全部改动在工作区 | `ui-core/src/agent.rs` +518、`tools.rs` +293/−7、`ui-cli/src/render.rs` +39、`main.rs` +4、新增 `ui-cli/tests/edit_recovery.rs`（61 行）与本报告（239 行）、`Cargo.toml` 版本 0.3.1 |
+| E10 | 0.3.1 的实现（分支已提交，未推送） | `out/worktrees/edit-recovery-031-valid`，分支 `fix/0.3.1-edit-recovery` 已 rebase 到 main `bd2d02b`，领先 **5 个提交**（feat / fix(tools) / docs ×2 / chore） | `ui-core/src/agent.rs` +518、`tools.rs` +293/−7、`ui-cli/src/render.rs` +39、`main.rs` +4、新增 `ui-cli/tests/edit_recovery.rs`（61 行）与本报告、`Cargo.toml` 版本 0.3.1 |
 | E11 | 该实现的验证状态 | WSL Ubuntu-22.04 跑 `cargo test --offline -p ui-core -p ui-cli`（`CARGO_TARGET_DIR=target-031`） | **exit 0，499 passed**（main 是 484，本批 **+15**：`agent.rs` 7 条、`tools.rs` 7 条、`ui-cli/tests/edit_recovery.rs` 1 条） |
 | E12 | 发布状态 | `v0.3.0 → eea034d`，main `bd2d02b`，CI run 154/155 均 success | 24h soak 8470 轮 0 失败；277 提交 / 19 标签 |
-| E13 | 门禁与环境 | `bash tools/debug.sh`（57 项）、`tools/env.sh`、`tools/verify_head_clean.sh` | 首轮 **56/57**，唯一红的"干净检出可构建"是**环境红不是代码红**：脚本里的全局 `git worktree prune` 在 WSL 下把本 worktree 的 `.git/worktrees/<id>/` 当孤儿删了，工作树一度与 HEAD/index 失联（手工重建 admin 目录 + `git read-tree HEAD` 复原，改动未丢）。改后：不再全局 prune、linked worktree 改走 `git archive` 导出同一 ref → 该项 **PASS**；`env.sh` 统一翻译 Windows 形式的 `gitdir:`，`verify_docs.sh` 在 worktree 里也真绿（**86/86**） |
+| E13 | 门禁与环境 | `bash tools/debug.sh`（57 项）、`tools/env.sh`、`tools/verify_head_clean.sh` | rebase 到 `bd2d02b` 后重跑：**57 项全绿，exit 0**。首轮曾是 56/57，唯一红的"干净检出可构建"是**环境红不是代码红**：脚本里的全局 `git worktree prune` 在 WSL 下把本 worktree 的 `.git/worktrees/<id>/` 当孤儿删了，工作树一度与 HEAD/index 失联（手工重建 admin 目录 + `git read-tree HEAD` 复原，改动未丢）。改后：不再全局 prune、linked worktree 改走 `git archive` 导出同一 ref（实测 `检出方式：archive` → 干净导出构建出 `ui 0.3.1 (commit 13f1d30)`、知识单测 11 passed）；`env.sh` 统一翻译 Windows 形式的 `gitdir:`，`verify_docs.sh` 在 worktree 里也真绿（**86/86**）。导出版本号带 `-dirty` 后缀是**故意的**：`ui-cli/build.rs:36` 证明不了工作树干净时就写 dirty，宁可难看不可说谎 |
 
 代码位置（main `bd2d02b`）：`fs_edit` 匹配在 `ui-core/src/tools.rs:339-380`
 （错误串在 `:365` 与 `:367-371`），工具清单与参数表在 `ui-core/src/tools.rs:864` 的
@@ -86,7 +86,7 @@
   提示词里的工具段由 `registry()` 渲染，新工具随清单自动出现（`ui-core/src/prompt.rs:492` 起的
   测试就是用 `registry()` 断言的）；越界与受保护目录的策略测试各一条——已在上面第二条测试里覆盖。
 
-### F3 · 未恢复的写失败可以"体面收工"（P0，**代码已在 worktree，未提交**）
+### F3 · 未恢复的写失败可以"体面收工"（P0，**本批已实现并提交在 `fix/0.3.1-edit-recovery`，未推送**）
 
 - **现象**：`ui-core/src/agent.rs:1330`（main `bd2d02b`；本批里"无工具调用即收工"那一句挪到了 `:1438`）——本轮模型不再调工具就直接 `finish(turn, "done")`。
   于是"编辑失败 → 直接给最终答案"在账本里是 `done`，CLI 退出码 0，评测把它记成
@@ -105,7 +105,8 @@
   "缺少参数 `text` / 参数 `old` 不能为空 / 打开文件失败"。钉住的测试：
   `write_recovery_stages_are_journaled`（prompted→recovered 两阶段 + 无路径字段）、
   `an_unrecovered_edit_failure_exits_nonzero`（rc=1 + 文件未改 + `reason=write_failed`）。
-- **待办**：提交到发布线（见 §3）→ 门禁 + CI → 文档重刷。
+- **待办**：`docs/23` 已随 `tools/status_doc.sh` 重刷；剩下的只有发布动作本身——
+  按 D1 定版本号 → 推 main → CI 绿 → `tools/tag.sh`（推送与 tag 需要明确授权）。
 - **决策点 D1（要你拍）**：按 `docs/34-versioning.md` §2.1 自己定的规则，
   **"CLI 语义"变更属于 `0.MINOR`**。新增 `write_failed` 这个 `turn/end.reason`
   加上退出码从 0 变 1，是外部可见的语义变更。所以：
@@ -207,8 +208,8 @@
 |---|---|---|---|
 | 1.1 | 评审 worktree 里的未提交改动（`agent.rs`/`tools.rs`/集成测试/`docs/02` §10） | 逐条 diff 过；确认 `write_failure_key` 的符号链接折叠语义、`pending_writes` 清除条件与"拒绝不绕过"三条不变量都有测试钉住 | **已过**：符号链接父目录 → `a_write_through_a_real_path_recovers_a_symlink_parent_alias`；清除条件 → `recovers_from_a_write_failure_and_completes` + `write_recovery_stages_are_journaled`；拒绝不绕过 → `denied_writes_do_not_trigger_recovery` + `a_missing_path_is_denied_before_recovery` + `write_failure_classifier_uses_stable_prefixes_only`。`ui apply --rollback` 的语义既有 `ui-cli/tests/apply_txn.rs` 已覆盖（含"apply 之后的用户改动不被回滚覆盖"），无需再补 |
 | 1.2 | 补 F1 的两种回执形状 + F2 `fs_append` + F4 文案 | 新增单测 ≥ 6 条（0 次 / 多次带行号 / append 越界 / append 受保护 / 回执不含正文） | **已完成**：+14 条单测（`tools.rs` 7：回执三种形状 + 不可读 vs 不存在 + `fs_append` 三条；`agent.rs` 7：恢复四态 + 记账 + 分类器 + 符号链接父目录）+ 1 条 CLI 集成测试；另在 `render.rs` 的门禁测试里加了 `prompted`/`unrecovered` 两行断言 |
-| 1.3 | `cargo test`（WSL）+ `bash tools/debug.sh` 57 项 + `bash tools/verify_docs.sh` | 全绿；测试数与门禁数进 `tools/status_doc.sh` 产物 | **测试 499 全绿**；门禁首轮 56/57，唯一红项是环境原因，已修（E13）后待重跑；`verify_docs` 86/86 |
-| 1.4 | 按 D1 定版本号，提交 → 推 main → CI 绿 → `tools/tag.sh` | tag 指向已推送且 CI passing 的提交 | **待你拍 D1**；分支落后 main 2 个提交，提交后先 rebase 到 `bd2d02b` 再推 |
+| 1.3 | `cargo test`（WSL）+ `bash tools/debug.sh` 57 项 + `bash tools/verify_docs.sh` | 全绿；测试数与门禁数进 `tools/status_doc.sh` 产物 | **全绿**：499 tests、门禁 **57/57**（exit 0）、`verify_docs` 86/86；`docs/23` 已重刷（25590+18067 行 / 499 / 14 工具 / 61 篇 / 57 门禁） |
+| 1.4 | 按 D1 定版本号，提交 → 推 main → CI 绿 → `tools/tag.sh` | tag 指向已推送且 CI passing 的提交 | **已提交并 rebase 到 `bd2d02b`（5 个 commit，本地未推送）**；版本号仍 0.3.1——**待你拍 D1** 后再决定是提到 0.4.0 还是留 0.3.1，推送与 tag 需要你点头 |
 
 ### 第 2 轮 —— 复测与证据保留（对应 F5/F6，出口 = 一份对比表）
 
