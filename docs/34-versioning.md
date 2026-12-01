@@ -91,7 +91,7 @@
 
 0.3.0   ← 企业 L2：RBAC/用户存储/OIDC、审计签名/锚定/WORM、
            review intent 对账、checkpoint GC、管理台写表单
-           （本地开发版，尚未打 tag；打 tag 后由 tools/changelog.sh 补出 CHANGELOG 段）
+           （已打 tag v0.3.0 → eea034d，2026-12-01；CHANGELOG 段由 tools/changelog.sh 生成）
         484 个测试 / 57 项门禁 / OIDC e2e / 2h 与 0.3.0 基线 24h soak 通过
         RC 前 P1：模型 delta 原文不再发布；Journal 与 Hub 全出口共用跨事件脱敏状态，
         嵌套模型可控字段不再按结构键名豁免；PEM 正文与 Bearer/Basic/AWS 分片受保护；
@@ -100,7 +100,7 @@
         83 成功 / 37 失败（只读 79/80，修改 4/40），不是通用模型能力分数
         最终 v4 RC 累计活跃 24h soak 已通过（8470 轮、0 失败、33880 事件链完整，
         二进制 SHA-256 e5140d82…051607）；证据归档无已知缺口
-        仍未：真实 IdP、S3 Object Lock；v0.3.0 tag 尚未创建
+        仍未：真实 IdP、S3 Object Lock、真实付费 provider 长跑
 ```
 
 ---

@@ -3,12 +3,6 @@
 由 `bash tools/changelog.sh` 从 git 历史生成，不要手改。
 每条按类型分组：新功能 / 修复 / 工程 / 文档。
 
-> **0.3.0 是 unreleased（尚未打 tag）**（2026-11-27）：本文件只覆盖已经打过 tag 的版本，
-> 所以没有 0.3.0 段；`git tag` 里最新的是 `v0.2.2`。这里**不手写 0.3.0 的条目**——没有 tag
-> 就没有可对账的提交范围，手写只会造出假历史。发布时打完 tag 后重跑
-> `bash tools/changelog.sh`，生成器会按 tag 自动补出该段（它会整个重写本文件，
-> 因此手工加在这里的说明也会被替换掉）。
-
 ## v0.1.0（首个版本） · 2026-11-16
 
 **工程**
@@ -291,4 +285,147 @@
 - core+tools: annotate the last five key-shaped fixtures, keep the secret gate honest
 - promote the privacy + docs-consistency gates, fix kit row 6
 - redact-before-journal door, declarable privacy list, spill retention
+
+## v0.3.0 · 2026-12-01
+
+**新功能**
+
+- harden privacy boundaries and polish web UI
+
+**修复**
+
+- 管理台表单浏览器覆盖与 soak_real 失败路径
+
+**工程**
+
+- Cargo.lock 强制 LF
+- 强制 shell/python 使用 LF，修跨 worktree 脚本执行
+- drop scratch driver
+
+**文档**
+
+- bind release status to final v4 RC
+- 同步状态快照与残余/评测记录
+- 收口文档重号与状态快照生成器
+
+**发布**
+
+- close 0.3.0 acceptance (24h soak passed, 120-task bench done)
+
+**其他**
+
+- keep kernel hashes out of credential stream
+- keep snapshot metadata out of credential stream
+- close approval redaction bypass for 0.3.0 RC
+- enable user namespaces for Linux read sandbox
+- retry 统计仅限 model_error
+- 判定额外文件并补自测
+- 追加 404/302 真实修改任务结果
+- 真实代码修改任务结果
+- 真实仓库 pilot 结果
+- 真实多仓库评测框架（合成 fixture 自测，无真实结果）
+- 收口二轮评审残余（管理面锁内二次鉴权/lab shell 构造/文档边界）
+- 0.3.0 基线 24h 通过记录
+- 二轮评审 P1/P2 收口记录
+- 会话/工作区映射、lease_lost 收尾与 JSON claim/stdin 同步
+- 补齐 0.3.0 布尔开关并隔离 WORM 测试时钟
+- serialize management writes and harden web boundaries
+- grep/fs_search/tree 与写入口统一过滤敏感名
+- 二轮评审 P0 修复记录
+- 读例外按真实路径判定，敏感名接入读入口与 /api/file
+- 遮蔽 workspace 敏感路径并限制请求与输出
+- 加固 aud、身份主键、SSE 超时与 upstream 传输
+- 关机时使用持久目录
+- 支持断点续跑并按活跃时长补足
+- bump version to 0.3.0
+- 第三轮并行开发记录
+- wrapper 缺 ui.exe 时尝试构建
+- 串起 userinfo 适配层到 /api/admin 的真实 e2e
+- add export -> sign -> anchor -> WORM pipeline
+- 增加真实付费 provider 1 轮 smoke 入口
+- 第二轮并行开发记录
+- 可写管理台、.ui/users.json 用户存储与 OIDC userinfo 适配层
+- 增加付费 provider 长跑包装器
+- 本地 WORM 风格审计导出对象库（L2，可选）
+- 三路并行开发记录
+- 只有 owner 能授予/撤销 owner
+- RBAC 角色矩阵与用户映射最小闭环
+- 导出支持可选非对称签名与锚定链
+- 增加真实 provider 长跑脚本
+- 导出支持可选 HMAC-SHA256 签名
+- pending/reconcile 对账 dangling intent
+- 先 intent 后改文件，补 error 审计
+- gc 保留窗口与未引用 blob 清理
+- 2h soak 通过记录
+- 更新审阅/索引/企业 L2/验证与当前状态
+- 多智能体第一轮集成记录
+- 避免测试字面量触发密钥扫描
+- 用 fs/read 身份防止 mtime 回跳把输入记成产物
+- 指标改采 ui 子进程 RSS/fd，补失败/超时记录与 flake 取证
+- 幂等迁移、任务优先级与 worker 取消
+- runner 强制 token，受信代理加共享密钥（fail closed）
+- 自动快照/索引排除密钥与私有路径；补 worklog
+- 状态检查与 24h 运行说明
+- 进度状态文件与进程检查修复
+- 导出支持 seq 范围与条数上限
+- 浏览器 e2e 覆盖 /admin 并修复 target 选择
+- 只读管理面与当前身份展示
+- lab_pack flake 20 次循环
+- 受权限保护的 journal 审计导出
+- 受保护的 Prometheus 文本指标
+- 容器隔离执行契约与 live 测试
+- worker 增量同步 journal 事件
+- worker 真实 ui run 端到端
+- worker 失败路径写 failed
+- 最小 Postgres worker claim/run/heartbeat 协议
+- Postgres lease 续租与过期重领
+- Postgres 任务 lease 单次领取
+- Postgres 任务/审批物化与状态同步
+- CDP 真实浏览器 e2e（首屏+变更面板）
+- 真实 Postgres 16 导入与不可变触发器验证
+- 审批记录受信 actor
+- Postgres 事件镜像 schema/导出/导入契约
+- 增量索引按 size+mtime 复用未变文件
+- 单文件回退按钮与 /api/revert 审计
+- 受信代理身份与最小 RBAC 写权限
+- 干净构建与长跑脚本入口
+- M1 受信代理/RBAC 边界
+- 零依赖代码索引；快照上限、rename/prune、Web 基线历史
+- 首次写操作前自动 checkpoint 基线
+- 单文件 revert 与 run --checkpoint 基线
+- CLI/Web review 写入 journal 审计链并重放
+- 变更审阅面板与 checkpoint/diff/review API
+- 展示 hunk id；同步 review 文档
+- 零依赖 hunk 级 accept/reject 与 pre-review 回滚点
+- 零依赖 workspace 快照、diff 与 restore
+- 固化零依赖边界与门禁；企业能力限定为可选 adapter
+- 单租户路线图、Phase 0 架构与运维 runbook
+- 以 workspace 为 cwd，修复 Landlock 下相对写入失败
+- Windows 使用 cmd /C 启动插件
+- 统一进程组/Job supervisor；tool 缓存按 session 隔离
+- journal 单扫对齐、Hub 窗口提示、exec 有界等待
+- journal 单扫、Hub 窗口提示、统一 exec 环境/沙箱
+- CI 用 start /b 验证 Job 进程树回收
+- 协议 repair usage 计费回归
+- UI journal replay、tool_chars 默认、协议重试计费、fuzz/soak/Windows runtime 门禁
+- UI journal replay、tool_chars 安全默认、协议重试计费、journal fuzz/Windows runtime CI
+- shell 完整输出落 spill 回归
+- 补 USD/poison 回归；队列锁 poison 恢复
+- Windows Job 先挂起再 assign；resume 重放过策略；Hub 锁中毒恢复
+- grep/MCP Landlock 与记忆记账时序
+- read 与 stream_verify 共用字节级判定
+- Linux Landlock 沙箱与子进程隔离
+- 同步文档锚点与插件门禁；journal 保留字段防覆盖
+- 限制工具输出缓存，MCP/grep 清理环境并超时回收
+- 会话事件/SSE 重连与插件执行收口
+- 硬化插件/日志/上下文/Web 边界
+- 可选 LibreOffice 视觉抽查；formatter 文档收口
+- date/amount formatter + --part 页眉页脚替换
+- 非 .edit 目标默认拒绝，--force 才可绕行
+- 按标签 key 语义定位 + styleFrom；真实申报表验证
+- styleFrom 模板格 + paragraphs 多段；用真实申报表验证
+- 对比真实申报表的结构与长文本排版差距
+- table-fill-map 批量填表；用真实申报表验证
+- table-fill 只填空白/占位符，保留单元格与表格格式
+- agent 端到端跑通 skill；临时文件移入 .ui/tmp
 

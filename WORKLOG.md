@@ -11,8 +11,11 @@
   修改 4/40），数字此前已归档，本次与 soak 一并收敛进最终证据。
 - `archive_final_evidence_v4.py` 重新生成 `evidence.json`、`state.snapshot.json` 与
   `SHA256SUMS`：`knownGaps=[]`，全部校验和通过；`capturedAt=2026-12-01T02:12:50Z`。
-- 同步 README、docs/23、docs/34、docs/48 与本次记录；`v0.3.0` tag **尚未创建**，
-  等用户确认后再打；生产前端三份双皮肤改动仍未混入本次发布证据。
+- 同步 README、docs/23、docs/34、docs/48 与本次记录；生产前端三份双皮肤改动仍留在工作区，
+  没有混入发布提交。
+- 用户确认后发布：文档提交 `eea034d` 推送 main，CI run 154 `passing`；`tools/tag.sh` 校验
+  tag SHA == 远端 main 后创建并推送 `v0.3.0 → eea034d`；随后 `tools/changelog.sh` 补出
+  0.3.0 段（19 个版本段），`tools/status_doc.sh` 重刷 docs/23 硬指标（484 测试 / 57 门禁）。
 
 ## 2026-11-29 · 内核哈希元数据脱敏泄漏收口
 

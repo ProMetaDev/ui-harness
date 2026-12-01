@@ -13,7 +13,7 @@
 | 门禁 | **57 项**（`bash tools/debug.sh`） |
 | 工具 | 13 个 + MCP + 插件网关 |
 | 文档 | **60 篇**（另有 `tools/README.md` 索引） |
-| 提交 / 标签 | 276 个 / 18 个标签（最新 `v0.2.2`） |
+| 提交 / 标签 | 277 个 / 19 个标签（最新 `v0.3.0`） |
 | CI | GitHub Actions 三个 job：`linux`（57 项门禁，含文档一致性与隐私两档）+ `windows`（交叉编译）+ `windows-runtime`（Windows 实机进程树验证） |
 
 ## 分项完成度
@@ -62,13 +62,14 @@
 | 会话缺删除/搜索/分页 | 中 | 会话多了不好用 |
 | 记忆的检索质量与仲裁 | 中 | `ui remember`/`forget`、TTL、来源与注入留痕（`memory/used`）、确定性检索都已在；缺语义排序与相互冲突时的仲裁（见 docs/30） |
 | 无 LSP | 低（有意） | 与可审计冲突小，但成本高 |
-| CHANGELOG 只覆盖已打 tag 的版本 | 低 | 0.2.2 及之前由 `tools/changelog.sh` 生成；0.3.0 在 CHANGELOG 里标为 **unreleased**，打 tag 后重跑生成器补段（见 docs/34 §5） |
+| CHANGELOG 只覆盖已打 tag 的版本 | 低 | 0.2.2 及之前的段落与 `v0.3.0` 段都由 `tools/changelog.sh` 生成（19 个版本段）；未打 tag 的版本仍不会出现在文件里，这是设计而非缺口（见 docs/34 §5） |
 | 脱敏是模式匹配 | 中 | 无密钥形状的机密会照原样进日志；`ui secrets` 事后能扫出来 |
 
 **0.3.0 最终验收已完成（2026-12-01）**：最终 v4 RC 的累计活跃 24h soak 通过
 （8470 轮、0 失败、33880 事件哈希链完整，见 [docs/48](48-soak.md)）；正式 10 仓库 ×
 120 任务真实 Qwen3 评测完成（83 成功 / 37 失败，只读 79/80、修改 4/40，见
-[docs/56](56-real-repos.md)）。这两项不再列为未解决缺口；`v0.3.0` tag 尚未创建。
+[docs/56](56-real-repos.md)）。这两项不再列为未解决缺口；`v0.3.0` tag 已创建并推送到
+`eea034d`（`tools/tag.sh` 校验过 tag SHA == 远端 main，CI run 154 为 passing）。
 
 ## 一句诚实的话
 
