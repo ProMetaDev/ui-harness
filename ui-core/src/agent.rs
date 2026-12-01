@@ -13,7 +13,7 @@ use crate::json::Json;
 use crate::model::{Model, ToolCall};
 use crate::policy::{Decision, Effect, Policy, Rule, Verdict};
 use crate::prompt::{build_snapshot, Message, Snapshot};
-use crate::tools::{find, registry, Ctx, Tool, ToolResult};
+use crate::tools::{find, is_write_effect, registry, Ctx, Tool, ToolResult};
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -259,8 +259,7 @@ pub struct Agent {
     pub journal: Journal,
     /// 离开当前会话时保存的脱敏流状态。切回来必须恢复，否则两个事件可以
     /// 各自不命中、跨会话拼接后却还原凭据。状态不跨进程或重启重建。
-    journal_streams:
-        std::collections::HashMap<PathBuf, (crate::secrets::StreamRedactor, u64, String)>,
+    journal_streams: std::collections::HashMap<PathBuf, (crate::secrets::StreamRedactor, u64, String)>,
     pub model: Box<dyn Model + Send>,
     pub policy: Policy,
     pub budget: Budget,
@@ -283,6 +282,7 @@ pub struct Agent {
     pub tool_chars: usize,
     /// 每个 turn 第一次写操作前自动建 checkpoint；`UI_AUTO_CHECKPOINT=0` 可关。
     pub auto_checkpoint: bool,
+    pub require_write: bool, // `ui run --require-write`：本轮必须至少有一次成功写效果（默认关）
     /// 记忆（workspace 级，跨会话）。`memory_enabled=false` 时完全不动它。
     pub memory: crate::memory::Store,
     pub memory_enabled: bool,
@@ -620,9 +620,9 @@ impl Agent {
             history: Vec::new(),
             loaded_skills: Vec::new(),
             tool_chars: 2000,
-            auto_checkpoint: std::env::var("UI_AUTO_CHECKPOINT")
-                .map(|v| v != "0")
+            auto_checkpoint: std::env::var("UI_AUTO_CHECKPOINT").map(|v| v != "0")
                 .unwrap_or(true),
+            require_write: false,
             memory,
             memory_enabled,
             memory_tokens,
@@ -1046,6 +1046,20 @@ impl Agent {
         )
     }
 
+    /// 一次**成功**的调用是否声明了文件写效果。
+    ///
+    /// 只在 `result.ok` 之后调用。策略拒绝、用户拒绝、审批不可用和执行失败
+    /// 都在 dispatch 里提前返回，不会把拒绝当成"写过"。
+    fn successful_write_effect(&self, call: &ToolCall, name: &str) -> bool {
+        let Some(tool) = find(&self.tools, name) else {
+            return false;
+        };
+        let ctx = self.ctx();
+        (tool.effects)(&call.args, &ctx)
+            .iter()
+            .any(is_write_effect)
+    }
+
     fn write_failure_key(&self, args: &Json) -> String {
         let Some(path) = args.str_at("path") else {
             return "<missing-path>".to_string();
@@ -1185,6 +1199,10 @@ impl Agent {
         let mut checkpointed = false;
         let mut pending_writes: Vec<String> = Vec::new();
         let mut write_recovery_prompts = 0usize;
+        // 本轮是否真的写出过东西。只有成功的 `fs.write` 效果算数：拒绝、审批
+        // 不可用、执行失败都不会走到这里，`proc.exec` 也不冒充文件写。
+        let mut wrote_this_turn = false;
+        let mut write_required_prompts = 0usize;
 
         loop {
             if self.active_cancel.is_cancelled() {
@@ -1435,6 +1453,35 @@ impl Agent {
                     )?;
                     return self.finish(turn, "write_failed", steps, tool_calls, last_text);
                 }
+                // `--require-write`：本轮一次成功写都没有，不能把"零写收工"记成
+                // done。上面 F3 的 pending_writes 分支优先：它已经提醒过一次并以
+                // write_failed 收口，两种 reason 都是非零，语义一致。
+                if self.require_write && !wrote_this_turn {
+                    if write_required_prompts == 0 {
+                        write_required_prompts += 1;
+                        // 事件只带 turn/阶段：没有具体调用可归属，路径也不该在这里
+                        // 再抄一份（tool/start 已经有原文）。
+                        self.log_event(
+                            "write/required",
+                            Json::obj(vec![
+                                ("turn", Json::from(turn)),
+                                ("stage", Json::from("prompted")),
+                            ]),
+                        )?;
+                        self.history.push(Message::note(
+                            "任务要求修改，但本轮没有任何成功写操作；请使用 fs_append/fs_write/fs_edit 真正修改目标文件。策略拒绝与审批不可用不能绕过，确实无法完成时请明确报告失败。",
+                        ));
+                        continue;
+                    }
+                    self.log_event(
+                        "write/required",
+                        Json::obj(vec![
+                            ("turn", Json::from(turn)),
+                            ("stage", Json::from("unmet")),
+                        ]),
+                    )?;
+                    return self.finish(turn, "write_required", steps, tool_calls, last_text);
+                }
                 return self.finish(turn, "done", steps, tool_calls, last_text);
             }
 
@@ -1483,6 +1530,9 @@ impl Agent {
                     Err(e) => return Err(e),
                 };
                 tool_calls += 1;
+                if self.require_write && result.ok && self.successful_write_effect(call, &name) {
+                    wrote_this_turn = true;
+                }
                 // 来源判定必须赶在展示 Hook 前面：Web 的全文、摘要与 SSE 都
                 // 从这里出去，Journal 扣留不能替 Hub 兜住已经发走的原文。
                 let private = self.private_source(call);
@@ -3624,6 +3674,234 @@ mod tests {
             .find(|e| e.str_at("kind") == Some("turn/end"))
             .unwrap();
         assert_eq!(ended.str_at("reason"), Some("write_failed"));
+    }
+
+    /// 默认行为不变：`--require-write` 没开时，模型不调工具也可以 done，只读
+    /// 一轮也不会被误判。
+    #[test]
+    fn require_write_defaults_off_and_read_only_turns_still_finish() {
+        let ws = workspace("require-write-default");
+        std::fs::write(ws.join("notes.txt"), "hello\n").unwrap();
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![("content", Json::from("没什么要改的"))]),
+                    Json::obj(vec![
+                        ("content", Json::from("只读一眼")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_read")),
+                                ("args", Json::obj(vec![("path", Json::from("notes.txt"))])),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("读完了"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        assert!(!agent.require_write, "--require-write 必须默认关");
+        assert_eq!(
+            agent.run_turn("看看就好", &mut NullHooks).unwrap().reason,
+            "done"
+        );
+        assert_eq!(
+            agent.run_turn("只读文件", &mut NullHooks).unwrap().reason,
+            "done"
+        );
+        assert!(!agent
+            .journal
+            .events
+            .iter()
+            .any(|e| e.str_at("kind") == Some("write/required")));
+    }
+
+    /// 开了 `--require-write` 却一个工具都没调：先注入一次明确提示，仍不写就
+    /// 以 `write_required` 结束，并且留下 prompted / unmet 两阶段事件。
+    #[test]
+    fn require_write_prompts_once_then_ends_write_required() {
+        let ws = workspace("require-write-none");
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![("content", Json::from("已经完成"))]),
+                    Json::obj(vec![("content", Json::from("真的完成"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        agent.require_write = true;
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "write_required");
+        assert_eq!(
+            agent
+                .history
+                .iter()
+                .filter(|message| message
+                    .content
+                    .contains("任务要求修改，但本轮没有任何成功写操作"))
+                .count(),
+            1,
+            "只给一次继续机会，不能无限循环"
+        );
+        let stages: Vec<&str> = agent
+            .journal
+            .events
+            .iter()
+            .filter(|e| e.str_at("kind") == Some("write/required"))
+            .map(|e| e.str_at("stage").unwrap_or("?"))
+            .collect();
+        assert_eq!(stages, vec!["prompted", "unmet"]);
+        for event in agent
+            .journal
+            .events
+            .iter()
+            .filter(|e| e.str_at("kind") == Some("write/required"))
+        {
+            assert!(event.get("path").is_none(), "不要重复路径");
+            assert!(event.get("target").is_none(), "不要重复路径");
+            assert!(event.u64_at("turn").is_some(), "事件要能归属到轮次");
+        }
+        let ended = agent
+            .journal
+            .events
+            .iter()
+            .find(|e| e.str_at("kind") == Some("turn/end"))
+            .unwrap();
+        assert_eq!(ended.str_at("reason"), Some("write_required"));
+    }
+
+    /// 第一次写失败、第二次 fs_append 成功：F3 的恢复闭环照常工作，
+    /// require-write 也不会再拦一次。
+    #[test]
+    fn require_write_is_satisfied_by_a_recovered_append() {
+        let ws = workspace("require-write-recovered");
+        std::fs::write(ws.join("file.txt"), "before\n").unwrap();
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![
+                        ("content", Json::from("先按猜的原文编辑")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_edit")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from("file.txt")),
+                                        ("old", Json::from("没有这段原文")),
+                                        ("new", Json::from("after\n")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![
+                        ("content", Json::from("改用追加")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_append")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from("file.txt")),
+                                        ("text", Json::from("after\n")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("完成"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        agent.require_write = true;
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "done");
+        assert_eq!(
+            std::fs::read_to_string(ws.join("file.txt")).unwrap(),
+            "before\nafter\n"
+        );
+        assert!(!agent
+            .journal
+            .events
+            .iter()
+            .any(|e| e.str_at("kind") == Some("write/required")));
+        let stages: Vec<&str> = agent
+            .journal
+            .events
+            .iter()
+            .filter(|e| e.str_at("kind") == Some("write/recovery"))
+            .map(|e| e.str_at("stage").unwrap_or("?"))
+            .collect();
+        assert_eq!(stages, vec!["prompted", "recovered"]);
+    }
+
+    /// 策略拒绝不是"写过"：不能靠 require-write 把拒绝洗成成功，也不能让
+    /// 模型被拒后空口宣称完成。
+    #[test]
+    fn require_write_does_not_count_a_policy_denied_write() {
+        let ws = workspace("require-write-denied");
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![
+                        ("content", Json::from("尝试写保护区")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_write")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from(".ui/require-write-denied.txt")),
+                                        ("content", Json::from("nope")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("遵守边界"))]),
+                    Json::obj(vec![("content", Json::from("仍然完成"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        agent.require_write = true;
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "write_required");
+        assert!(!ws.join(".ui/require-write-denied.txt").exists());
+        let denied = agent
+            .journal
+            .events
+            .iter()
+            .find(|e| e.str_at("kind") == Some("tool/request"))
+            .unwrap();
+        assert_eq!(denied.str_at("decision"), Some("deny"));
+        let stages: Vec<&str> = agent
+            .journal
+            .events
+            .iter()
+            .filter(|e| e.str_at("kind") == Some("write/required"))
+            .map(|e| e.str_at("stage").unwrap_or("?"))
+            .collect();
+        assert_eq!(stages, vec!["prompted", "unmet"]);
     }
 
     #[test]

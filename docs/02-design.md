@@ -363,6 +363,17 @@ TS 前端只做两件事：**渲染**与**输入**。分界是一条消息协议
    ⚠️ 新增 `turn/end.reason = write_failed`、`write/recovery` 事件与"未恢复即退出码 1"
    都是**对外可见的语义变更**：按 `docs/34-versioning.md` §2.1，这批必须走 `0.MINOR`，
    不能当补丁发。
+
+   零写收工是另一类失败：模型一次写工具都没调，`pending_writes` 为空，`done` 照样成立
+   （0.3.1 复测 38/40 modify 失败里 30 个属于这一类，见 `docs/58-improvement-roadmap.md`
+   §2 F3b）。只有显式 `ui run --require-write` 才改变这一行为：内核按**成功的 `fs.write`
+   效果**记录本轮是否真的写过（策略拒绝、用户拒绝、审批不可用与执行失败都不算，
+   `proc.exec` 也不冒充文件写）；模型准备结束时若一次成功写都没有，注入一次
+   "任务要求修改，但本轮没有任何成功写操作；请使用 fs_append/fs_write/fs_edit"，
+   给模型一次继续机会；仍未写则以 `turn/end.reason = write_required` 结束并让 `ui run`
+   返回非零。审计事件 `write/required` 只带 `turn` 与 `stage`（`prompted|unmet`），
+   不重复路径。默认关，所以读-only 任务、chat/TUI/worker 与既有 F1/F2/F3 恢复路径都
+   不受影响；它也不放宽任何权限——拒绝就是拒绝，只是不再把"没写"记成 `done`。
 4. **撤掉的任务与写回的改动只活在终端里**：排队中被撤掉的任务原来只往 SSE 推一条
    `task-cancelled`，日志里查不到——事后翻账只能看到"这条没跑"，分不清是撤了、丢了、
    还是压根没提交。`ui apply` 的写回与回滚同样只有人眼可读的输出。更糟的是查看器按

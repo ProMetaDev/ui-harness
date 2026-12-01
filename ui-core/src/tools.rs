@@ -1202,6 +1202,16 @@ pub fn find<'a>(tools: &'a [Tool], name: &str) -> Option<&'a Tool> {
     tools.iter().find(|t| t.name == name)
 }
 
+/// 一次调用是否在声明里写了工作区。
+///
+/// 只认 `fs.write`：`fs_write` / `fs_edit` / `fs_append` / `fs_mv` / `patch` 与
+/// 插件声明的文件写都是这一个效果。`proc.exec`（shell / 插件 / MCP）只声明
+/// "要不要执行"，命令内部改了什么不在声明里——把它算成写，会让一条 `ls`
+/// 就满足 `--require-write`，等于把"零写收工"重新放回来。
+pub fn is_write_effect(effect: &Effect) -> bool {
+    effect.kind == crate::policy::FS_WRITE
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

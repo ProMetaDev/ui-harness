@@ -119,6 +119,25 @@
   - C：拆开——只发 F1/F2/F4（纯兼容修复）作 0.3.1，把 F3 留给 0.4.0。代价：恢复闭环的
     价值主要就在 F3 的收口，拆了等于白做一半。
 
+### F3b · 零写操作直接收工（P0，**本批已实现 `ui run --require-write`，未推送**）
+
+- **现象**：0.3.1 复测 38/40 modify 失败，其中 30 个是"模型没写文件却 done / changed=0"。
+  F3 只覆盖"尝试写失败"：`pending_writes` 为空时，无工具调用的回复仍然直接
+  `finish(turn, "done")`，CLI 退 0。
+- **已实现**：显式 `ui run --require-write` 时，内核按**成功的 `fs.write` 效果**记录本轮
+  是否真的写过（策略拒绝 / 用户拒绝 / 审批不可用 / 执行失败都不算；`proc.exec` 只声明
+  "要不要执行"，不冒充文件写）。模型准备结束时若零成功写，注入一次"任务要求修改，但
+  本轮没有任何成功写操作；请使用 fs_append/fs_write/fs_edit"，给一次继续机会；仍未写则
+  以 `turn/end.reason = "write_required"` 结束、`ui run` 退非零。审计事件 `write/required`
+  只有 `turn` / `stage`（`prompted|unmet`），不重复路径。
+- **边界**：默认关，读-only 任务与 chat/TUI/worker、F1/F2/F3 恢复路径都不变；拒绝与审批
+  不可用不会因为开了这个开关被绕过，只是不再把"没写"记成 `done`。
+- **钉住的测试**：内核 4 条（默认不要求写 + 只读不误伤 / 零写提示一次后 `write_required` /
+  失败后 `fs_append` 成功照常 done / 策略拒绝不算成功），CLI 端到端 3 条（默认退 0 /
+  零写退 1 + reason / 写成功退 0）。
+- **版本**：`write_required` 是新的 `turn/end.reason` 加退出码语义，按 `docs/34` §2.1
+  仍需 `0.MINOR`；本批按要求不改版本号（仍 0.3.1），留给父代理决定。
+
 ### F4 · 提示层没有任何编辑纪律（P2，成本最低，**本批已实现**）
 
 - **证据**：`grep -rn "精确原文" ui-core/src ui-cli/src` 只命中 `tools.rs` 一处
