@@ -56,7 +56,11 @@ COMMITS=$(git rev-list --count HEAD 2>/dev/null)
 is_num "$COMMITS" || COMMITS="?"
 TAGS=$(git tag 2>/dev/null | wc -l | tr -d ' ')
 is_num "$TAGS" || TAGS="?"
-LATEST=$(git describe --tags --abbrev=0 2>/dev/null || printf '无')
+# 「最新标签」= 版本号最高的那个，不是「离 HEAD 最近的祖先标签」。
+# 踩过：在 v0.3.0 之前的分支上 `git describe --tags --abbrev=0` 给的是 v0.2.2，
+# 于是 docs/23 写着"最新 v0.2.2"，而 v0.3.0 其实早就发出去了。
+LATEST=$(git tag --sort=-v:refname 2>/dev/null | head -1)
+[ -n "$LATEST" ] || LATEST="无"
 
 # 测试数：显式覆盖 > 现跑 cargo > 沿用快照。cargo 缺失时不让脚本失败。
 CAVEAT=""

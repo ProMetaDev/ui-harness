@@ -1,6 +1,6 @@
-# 完成度快照（2026-12-01 快照 · 0.3.0）
+# 完成度快照（2026-12-01 快照 · 0.3.1）
 
-> 本文档的**硬指标**由 `bash tools/status_doc.sh` 生成（2026-12-01 快照 · 0.3.0），不要手改；
+> 本文档的**硬指标**由 `bash tools/status_doc.sh` 生成（2026-12-01 快照 · 0.3.1），不要手改；
 > 分项完成度与「仍未解决」是人工判断，不由脚本生成。
 > 数字来源：`tools/count_tests.sh`、`tools/debug.sh` 的 `run` 行、`docs/*.md` 计数与 git。
 
@@ -8,12 +8,12 @@
 
 | 指标 | 数值 |
 |---|---|
-| Rust 代码 | **24786 行** core + **18024 行** cli（零第三方依赖） |
-| 测试 | **484 个**（5414 行测试代码） |
+| Rust 代码 | **25590 行** core + **18067 行** cli（零第三方依赖） |
+| 测试 | **499 个**（5475 行测试代码） |
 | 门禁 | **57 项**（`bash tools/debug.sh`） |
-| 工具 | 13 个 + MCP + 插件网关 |
-| 文档 | **60 篇**（另有 `tools/README.md` 索引） |
-| 提交 / 标签 | 277 个 / 19 个标签（最新 `v0.3.0`） |
+| 工具 | **14 个** + MCP + 插件网关（清单只有一份：`ui-core/src/tools.rs` 的 `registry()`） |
+| 文档 | **61 篇**（另有 `tools/README.md` 索引） |
+| 提交 / 标签 | 281 个 / 19 个标签（最新 `v0.3.0`） |
 | CI | GitHub Actions 三个 job：`linux`（57 项门禁，含文档一致性与隐私两档）+ `windows`（交叉编译）+ `windows-runtime`（Windows 实机进程树验证） |
 
 ## 分项完成度
@@ -28,7 +28,7 @@
 | **权限边界** | 策略 + realpath + 观测式效果 + **Linux 读侧最小根与 Landlock 写沙箱**（fail closed）；Windows 无对等机制 | **92%** |
 | **隐私与落账** | 落账前脱敏门 ＋ 来源扣留 ＋ 两个落盘目录（0600/0700）＋ 保留期与 run 边界自动清 ＋ **网页端同门脱敏**（模型 delta 原文不发布 / Journal 与 Hub 的助手、用户、工具摘要、工具全文和回放共用跨事件状态 / 快照）＋ `read.private` 审批与 `provesRead:false` 留痕 ＋ **Linux 隐私路径遮罩**；硬链接别名与 Windows 仍是边界 | **92%** |
 | **多 provider** | 中继/DeepSeek 都能用；**前沿模型已能真正调工具** + 失败重试 | **78%** |
-| **工具面** | 内置清单只有一份：`ui-core/src/tools.rs:864` 的 `registry()`；Windows 无 grep 时退化；无 LSP | **70%** |
+| **工具面** | 内置清单只有一份：`ui-core/src/tools.rs:956` 的 `registry()`；Windows 无 grep 时退化；无 LSP | **70%** |
 | **多智能体** | 拆解→隔离→验收→不自动落地；缺 DAG/仲裁 | **70%** |
 | **工程化/分发** | CI 三 job、发布包 + sha256 自校验、bootstrap/preflight/密钥扫描 | **70%** |
 | **文档** | README（使用者向）+ `docs/` 近六十篇设计笔记；隐私与沙箱的说法由 `tools/verify_docs.sh` 对着代码查 | **70%** |
