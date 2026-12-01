@@ -10,11 +10,11 @@
 |---|---|
 | Rust 代码 | **25590 行** core + **18067 行** cli（零第三方依赖） |
 | 测试 | **499 个**（5475 行测试代码） |
-| 门禁 | **57 项**（`bash tools/debug.sh`） |
+| 门禁 | **58 项**（`bash tools/debug.sh`） |
 | 工具 | **14 个** + MCP + 插件网关（清单只有一份：`ui-core/src/tools.rs` 的 `registry()`） |
 | 文档 | **61 篇**（另有 `tools/README.md` 索引） |
-| 提交 / 标签 | 281 个 / 19 个标签（最新 `v0.3.0`） |
-| CI | GitHub Actions 三个 job：`linux`（57 项门禁，含文档一致性与隐私两档）+ `windows`（交叉编译）+ `windows-runtime`（Windows 实机进程树验证） |
+| 提交 / 标签 | 286 个 / 19 个标签（最新 `v0.3.0`） |
+| CI | GitHub Actions 三个 job：`linux`（58 项门禁，含文档一致性与隐私两档）+ `windows`（交叉编译）+ `windows-runtime`（Windows 实机进程树验证） |
 
 ## 分项完成度
 

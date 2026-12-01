@@ -28,10 +28,11 @@
 | E7 | 结束原因 | 同上 `runEndReasons` | done 117、step_budget 3 |
 | E8 | 评测产物留存 | `out/bench/…/runs/<repo>/<task>/` 只有 `report.json` / `report.md` / `run-manifest.json` / `stdout.txt` / `answers/`；WSL 侧 `find /home/fairy/ui-bench -name journal.jsonl` **为空** | 120 份 run 级 journal 未归档 |
 | E9 | 任务口径 | `out/bench/…/tasks/axios.json` 的 `axios-m01-JoinUrlPath` | 要求"在 `lib/utils.js` **末尾**实现函数"，并在实现前后原样保留两行标记——本质是**插入**任务 |
-| E10 | 0.3.1 的实现（分支已提交，未推送） | `out/worktrees/edit-recovery-031-valid`，分支 `fix/0.3.1-edit-recovery` 已 rebase 到 main `bd2d02b`，领先 **7 个提交**（feat / fix(tools) / docs ×4 / chore） | `ui-core/src/agent.rs` +518、`tools.rs` +300/−8、`ui-cli/src/render.rs` +39、`main.rs` +4、新增 `ui-cli/tests/edit_recovery.rs`（61 行）与本报告、`Cargo.toml` 版本 0.3.1 |
+| E10 | 0.3.1 的实现（第 1 轮批次，已推送 `b5dab0a`） | `out/worktrees/edit-recovery-031-valid`，分支 `fix/0.3.1-edit-recovery` 已 rebase 到 main `bd2d02b`，领先 **8 个提交**（feat / fix(tools) / docs ×5 / chore）；F5 批次另见 E14 | `ui-core/src/agent.rs` +518、`tools.rs` +300/−8、`ui-cli/src/render.rs` +39、`main.rs` +4、新增 `ui-cli/tests/edit_recovery.rs`（61 行）与本报告、`Cargo.toml` 版本 0.3.1 |
 | E11 | 该实现的验证状态 | WSL Ubuntu-22.04 跑 `cargo test --offline -p ui-core -p ui-cli`（`CARGO_TARGET_DIR=target-031`，rustup 1.100） | **exit 0，499 passed / 0 failed / 1 ignored**（在提交 `e62f5db` 上重测；main 是 484，本批 **+15**：`agent.rs` 7 条、`tools.rs` 7 条、`ui-cli/tests/edit_recovery.rs` 1 条） |
 | E12 | 发布状态 | `v0.3.0 → eea034d`，main `bd2d02b`，CI run 154/155 均 success | 24h soak 8470 轮 0 失败；277 提交 / 19 标签 |
 | E13 | 门禁与环境 | `bash tools/debug.sh`（57 项）、`tools/env.sh`、`tools/verify_head_clean.sh` | rebase 到 `bd2d02b` 后重跑，并在提交 `e62f5db` 上再跑一次：**57 项全绿，exit 0**（采集在 `target-031/round1-final.log`）。首轮曾是 56/57，唯一红的"干净检出可构建"是**环境红不是代码红**：脚本里的全局 `git worktree prune` 在 WSL 下把本 worktree 的 `.git/worktrees/<id>/` 当孤儿删了，工作树一度与 HEAD/index 失联（手工重建 admin 目录 + `git read-tree HEAD` 复原，改动未丢）。改后：不再全局 prune、linked worktree 改走 `git archive` 导出同一 ref（实测 `检出方式：archive` → 干净导出构建出 `ui 0.3.1 (commit e62f5db-dirty)`、知识单测 11 passed、整条门禁 PASS）；`env.sh` 统一翻译 Windows 形式的 `gitdir:`，`verify_docs.sh` 在 worktree 里也真绿（**86/86**，exit 0）。导出版本号带 `-dirty` 后缀是**故意的**：`ui-cli/build.rs` 跑的那句 `git status --porcelain --untracked-files=no` 一旦拿不到"干净"的证据就写 dirty，宁可难看不可说谎 |
+| E14 | F5（第 2 轮 2.1）： runner 任务级证据归档 | `tools/bench_repos.py`（`archive_task_evidence` / `workspace_diff` / `git_env`）、`tools/test_bench_archive.py`、`tools/verify_bench_repos.sh`、`tools/debug.sh` 第 58 项 | 每个任务在工作区清理前把脱敏 journal 与 `changes.diff` 落到 `archive/<repo>/<NN>-<task>/attempt-N/`；`run-manifest.json` 记 `archive` 段与逐文件 SHA-256，`SHA256SUMS` 可 `sha256sum -c`；自测 PASS，`verify_bench_repos.sh` **29 通过 / 0 失败**；新门禁抓到真实缺陷：`env.sh` 导出的 `GIT_DIR` 会让 `git -C <workspace>` 读错仓库，`git_env()` 统一剥离 |
 
 代码位置（main `bd2d02b`）：`fs_edit` 匹配在 `ui-core/src/tools.rs:339-380`
 （错误串在 `:365` 与 `:367-371`），工具清单与参数表在 `ui-core/src/tools.rs:864` 的
@@ -132,18 +133,37 @@
   锚点已随本批位移）；快照 token 计数的变化在第 2 轮复测时一并进 `docs/31` 口径，
   没有实测数字之前不在这里编一个。
 
-### F5 · 评测不留 run 级 journal，失败无法复盘（P1）
+### F5 · 评测不留 run 级 journal，失败无法复盘（P1，**本批已实现**）
 
 - **证据**：E8——120 次 run 的 journal 在链校验后随 workspace 一起清了；本地只剩
   report/manifest/stdout（4 行）。
 - **后果**：现在这份归因只能停在"聚合计数"（E3/E4）。**"模型当时写的 `old` 到底是什么、
   它有没有 `fs_read` 过那个文件"这两个问题答不出来**，而这正是 F1/F2 的设计输入。
   下一轮改完要证明"改好了"，也必须有可对比的 per-run 轨迹。
-- **修法**：runner 在每个任务结束时（工作区清理**之前**）把 `journal.jsonl` 的脱敏副本
+- **修法**（原计划）：runner 在每个任务结束时（工作区清理**之前**）把 `journal.jsonl` 的脱敏副本
   和 `changes.diff` 落到 `runs/<repo>/<task>/`，并在 `run-manifest.json` 里记 SHA-256；
   体积按 120 任务估在 20–40 MB，可接受。原始 workspace 仍可清（隐私边界不变）。
-- **验收**：新一轮复测的任意一个失败任务，能用 `ui replay <归档 journal>` 打印出
-  那一步的 `old`；`sha256sum -c` 全过。
+- **已实现**（E14）：
+  1. `tools/bench_repos.py` 在 `run_task()` 收尾、工作区清理之前调用 `archive_task_evidence()`：
+     journal 逐行过 `redact()` 再写盘（二次脱敏；规则要求 `key:`/`key =` 形状，JSON 键后跟引号
+     不会误伤），`changes.diff` 由 `git -C <workspace> diff HEAD` 生成、同样过脱敏，
+     新增文件补合成 diff（二进制与超大文件给标记而不是正文）；journal 上限 16 MiB、
+     diff 上限 1 MiB，超限截断并记 `truncated`。
+  2. 布局 `archive/<repo>/<NN>-<task>/attempt-N/{journal.jsonl, changes.diff, archive.json}`；
+     `run-manifest.json` 的 `files` 追加每个归档文件的 SHA-256（`archive` 段给出文件数与布局），
+     并写 `SHA256SUMS` 供 `sha256sum -c`。
+  3. **归档失败即任务失败**：证据写不出、manifest 对不上都进 `failures`，不做"静默跳过"；
+     本次 run 根本没有 journal 时记 `archived: false` + 原因，不算失败但必须可见。
+  4. 顺手修掉一个真实缺陷：`tools/env.sh` 在 linked worktree 里导出的 `GIT_DIR`/`GIT_WORK_TREE`
+     会让 `git -C <workspace>` 读到错误的仓库（写第一版自测时就踩中），`git_env()` 统一剥离后再调 git。
+- **钉住的测试**：`tools/test_bench_archive.py`（journal 脱敏 + 截断、diff 内容与脱敏、
+  非 git 回退、manifest 指纹与 `SHA256SUMS` 一致性）；`verify_bench_repos.sh` 三条新断言——
+  "报告行指向归档目录（evidence.dir）"/"任务证据落在 archive/<repo>/<NN>-<task>/attempt-1/"/
+  "归档指纹进 run-manifest.json，SHA256SUMS 与磁盘一致"；`tools/debug.sh` 新增第 58 项门禁。
+- **验收**：`sha256sum -c` 部分**已由自测与门禁覆盖**；"用 `ui replay <归档 journal>` 复盘
+  任意失败任务"要等 2.2 复测产出真实归档后才能演示——已记为 2.2 的出口判据。
+- **顺带记一笔**：正式编排脚本 `run_final_bench.py` 目前仍躺在未入库的 `out/bench/…` 下，
+  复测要可复现，2.2 时要么入库、要么在 `docs/56` 记下它的来源与指纹。
 
 ### F6 · 步数与 token 的浪费是 F1 的下游症状（P2）
 
@@ -213,9 +233,11 @@
 
 ### 第 2 轮 —— 复测与证据保留（对应 F5/F6，出口 = 一份对比表）
 
-2.1 先修 runner 的 journal/diff 归档（F5），2.2 用**同一个冻结二进制 + 同一任务集指纹**
-重跑 40 个 modify 任务（只读 80 个不重跑，省一半算力），2.3 在 `docs/56-real-repos.md`
-补一张 0.3.0 vs 新版的对照表。
+| 步 | 做什么 | 出口判据 | 状态 |
+|---|---|---|---|
+| 2.1 | runner 任务级归档（F5）：脱敏 journal、`changes.diff`、manifest 指纹与 `SHA256SUMS` | 自测与门禁断言全绿；缺失/失败必须显形 | **已完成**：`tools/test_bench_archive.py` PASS；`verify_bench_repos.sh` **29/29**；门禁新增第 58 项（E14）。编排脚本仍未入库，见 F5 末尾 |
+| 2.2 | 冻结**新版**二进制（沿用 0.3.0 的冻结协议与证据目录结构），配**同一任务集指纹**重跑 40 个 modify 任务（只读 80 个不重跑，省一半算力） | 任意一个失败任务能用 `ui replay <归档 journal>` 打出当时那一步的 `old`；`sha256sum -c` 全过 | 待跑：需要冻结新版 RC 与 provider 环境（同机同 provider 才可比） |
+| 2.3 | 在 `docs/56-real-repos.md` 补 0.3.0 vs 新版对照表 | 目标数字如实对照，不达标就写不达标 | 待 2.2 |
 
 **这轮的预设目标（写下来，跑完对答案，不达标就如实写不达标）**：
 `noCodeChange` 28 → ≤ 14；modify 成功 4 → ≥ 12；`editErrors` 里"没找到"11 → ≤ 4。
@@ -239,7 +261,7 @@ quickstart 材料（G4）。逐项对应 `docs/23` 的分项完成度，改一�
 | G5 | 双平台实机验证 | Linux 全绿；Windows 交叉 + 实机 Job Object 在 CI | MSVC 一次实机门禁（CI 只有 mingw + windows-latest 冒烟） |
 | G6 | 第三方安全复核 | 有一次（`docs/33` 那轮），结论后又有 P1 修复 | 复测后请同一评审走一遍，或换人 |
 | G7 | 记忆/知识 P2 | 部分在，缺语义排序与仲裁 | 第 3 轮，或明确移出 1.0 |
-| G8 | 文档与代码零失步 | `bash tools/verify_docs.sh` 实测 **86/86**（含本文件与 `tools.rs:956` 新锚点）；`docs/23` 已随 `tools/status_doc.sh` 重刷：499 测试 / 14 工具 / 61 篇 / 57 门禁 | 本批在 linked worktree 里曾报"文档引用了不入库的脚本"——那是 `git ls-files` 读不懂 Windows 形式的 `gitdir:`，已由 `tools/env.sh` 统一翻译修掉，不需要再手工导出 `GIT_DIR` |
+| G8 | 文档与代码零失步 | `bash tools/verify_docs.sh` 实测 **86/86**（含本文件与 `tools.rs:956` 新锚点）；`docs/23` 已随 `tools/status_doc.sh` 重刷：499 测试 / 14 工具 / 61 篇 / **58 门禁** | 本批在 linked worktree 里曾报"文档引用了不入库的脚本"——那是 `git ls-files` 读不懂 Windows 形式的 `gitdir:`，已由 `tools/env.sh` 统一翻译修掉，不需要再手工导出 `GIT_DIR` |
 
 **G4 和 G2 是日历与人的问题，不是工程问题。**在这两条闭合之前，`tools/tag.sh` 会一直
 拒绝 `v1.*`——这正是它存在的意义。
