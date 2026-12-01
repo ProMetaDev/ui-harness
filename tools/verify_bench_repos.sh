@@ -29,7 +29,8 @@ if [ ! -x "${UI_BIN:-}" ]; then
   echo "SKIP bench_repos：没有 ui 二进制（$UI_BIN）；index 不能伪造，先构建"
   exit 0
 fi
-for f in tools/bench_repos.py tools/make_bench_fixtures.sh bench/tasks.example.json bench/repos.example.json; do
+for f in tools/bench_repos.py tools/make_bench_fixtures.sh tools/test_bench_require_write.py \
+         bench/tasks.example.json bench/repos.example.json; do
   if [ ! -f "$f" ]; then
     echo "FAIL bench_repos：缺少 $f"
     exit 1
@@ -392,6 +393,11 @@ if "$PY" tools/test_bench_archive.py >"$TMP/archive.log" 2>&1; then
   ok "证据归档落盘、脱敏且指纹与 SHA256SUMS 一致"
 else
   bad "证据归档自测失败" "$(tail -5 "$TMP/archive.log" 2>/dev/null)"
+fi
+if "$PY" tools/test_bench_require_write.py >"$TMP/require_write.log" 2>&1; then
+  ok "code-modification 任务 argv 带 --require-write，只读与显式 false 不带（fake ui 验证）"
+else
+  bad "require-write 接线自测失败" "$(tail -5 "$TMP/require_write.log" 2>/dev/null)"
 fi
 
 echo

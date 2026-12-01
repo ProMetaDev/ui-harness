@@ -23,8 +23,9 @@
 - `tools/make_bench_fixtures.sh`：生成 12 个合成多文件仓库（每个约 1500 行，明确非真实）。
 - `tools/verify_bench_repos.sh`：自测 dry-run/index、占位符 SKIP、越界拒绝、报告结构与证据清单。
 - `tools/test_bench_expect.py` / `tools/test_bench_tasks.py` / `tools/test_bench_retry.py` /
-  `tools/test_bench_evidence.py` / `tools/test_bench_archive.py`：判定、修改任务 verify 强制、
-  重试、归档指纹与证据归档（journal/diff/校验和）自测。
+  `tools/test_bench_evidence.py` / `tools/test_bench_archive.py` /
+  `tools/test_bench_require_write.py`：判定、修改任务 verify 强制、重试、归档指纹、
+  证据归档（journal/diff/校验和）与 `--require-write` 接线自测。
 - `bench/repos.example.json`：10 个真实仓库候选，`path` 全部是 `REPLACE_ME/...`。
 - `bench/tasks.example.json`：12 个通用任务。
 
@@ -133,6 +134,7 @@ bench/repos.json            # 本机路径清单，不入库
 {
   "id": "flask-fix-404-handler",
   "prompt": "修复 tests/test_basic.py 里失败的 404 handler 用例；不要改测试。",
+  "category": "code-modification",
   "expect": {
     "changed": ["src/flask/app.py"],
     "no_extra_changes": true,
@@ -148,11 +150,22 @@ bench/repos.json            # 本机路径清单，不入库
 |---|---|---|
 | `id` | 是 | 唯一任务名；报告与 `--task` 都用它 |
 | `prompt` | 是 | 原样传给 `ui run --task` |
+| `category` | 否 | 任务类别字符串；只有 `code-modification` 有内建含义（默认要求成功写） |
+| `require_write` | 否 | `true`/`false` 显式开关；省略时由 `category` 决定，显式值优先 |
 | `expect` | 否 | 字符串或对象；见下表 |
 | `verify` | 否* | 在仓库根执行的 shell 命令，rc=0 才算通过 |
 
 \* 当 `expect` 声明 `changed` 或 `changed_any` 时，`verify` 变为必填；入口会拒绝
 “要求修改但不提供验证命令”的任务，避免把未验证的改动标成 success。
+
+`category` 与 `require_write` 只影响“怎么执行”，不改变任务语义：
+
+| 任务声明 | 追加 `ui run --require-write`？ |
+|---|---|
+| `category: "code-modification"`，且没写 `require_write` | 是（修改类默认） |
+| `require_write: true` | 是（显式开启） |
+| 只读任务：类别缺省或 `read-only`，且没写 `require_write` | 否（保持只读行为） |
+| `category: "code-modification"` + `require_write: false` | 否（显式覆盖） |
 
 `expect` 支持的键：
 
@@ -182,6 +195,37 @@ bench/repos.json            # 本机路径清单，不入库
 `attempts`、每次 attempt 的 tokens/calls/status 和 `retry.totalTokens`；
 有文件变化、verify 失败、expect 失败不会自动重试，避免在污染的工作区上重复花钱。
 
+### 3.4 修改类任务默认要求成功写
+
+`expect.changed` 只能事后检查文件有没有变；模型完全可能一次写入都没成功，却仍然以
+`done` 结束。为了不把“没写文件也 done”留给 taskVerify 事后发现，bench 把内核的写要求
+接到修改类任务上：
+
+- **内核兜底**：`category=code-modification`（或 `require_write: true`）的任务在
+  `ui run` 的 argv 上追加 `--require-write`。内核在 run 结束前就拒绝“本轮没有成功写入”
+  的 `done`，以 `reason=write_required` 结束；这是硬约束，模型无法用一段漂亮的回答绕过。
+- **任务验收**：`verify` 与 `expect` 在 run 之后判断“改得对不对”（测试是否通过、是否只
+  改了允许的文件、回答是否说明了依据）。报告里的 `taskVerify` 就是任务自己的 verify
+  命令结果。这是语义正确性，内核不替代。
+
+两条都要过，任务才算 `success`：`reason=write_required` 单独记成失败原因，不计 success；
+只读任务不追加这个开关，仍然只按 `verify`/`expect` 验收。
+
+这个 flag 只加在 `ui run` 自己的 argv 上：`--provider-cmd` / `UI_MODEL_CMD` 与
+`--provider` 都保持原样，报告也不把它写进 provider 命令或任务 key。报告字段：
+
+- 任务行：`category`、`requireWrite`（本次是否启用）、`requireWriteSource`
+  （`category` / `default` / `explicit`）；
+- run 块：`run.requireWrite` 与 `run.writeRequirement`，后者把结果归成
+  `not_enforced` / `written` / `write_required` / `missing_write` / `incomplete`。
+  若 ui 版本不认这个开关、以 `done` 结束但运行前后工作区快照零变化，则归为
+  `missing_write` 并判失败（红灯，而不是沉默放过）。
+
+本框架要求所用 ui 版本支持 `ui run --require-write`。不认这个开关的 ui 可能直接忽略
+未知参数、仍以 `done` 结束；bench 用运行前后快照做一致性检查，把它归为
+`missing_write` 并判失败，不会因为 flag 被忽略就静默放过。要让修改类任务真正受内核
+兜底，运行时请用支持该开关的 ui 版本，并核对报告里的 `run.reason` 与 `run.writeRequirement`。
+
 ## 4. 每个仓库/任务实际执行什么
 
 对每个 `status=ok` 的仓库：
@@ -193,7 +237,8 @@ bench/repos.json            # 本机路径清单，不入库
    - 运行前后各做一次工作区 size+mtime 快照（排除 `.git/.ui/target/node_modules` 等），
      差集就是 `changedFiles`；
    - `ui run --workspace <repo> --task <prompt> --yes`：
-     报告 rc、结束原因、tokens、toolCalls、steps、耗时、answer 长度与 sha256；
+     修改类任务再追加 `--require-write`（见 3.4）；报告 rc、结束原因、tokens、
+     toolCalls、steps、耗时、answer 长度与 sha256；
    - `ui verify --workspace <repo> --journal <本次日志>`：要求哈希链完整、没有未完成
      turn/tool；否则任务 `failed`；
    - 执行任务的 `verify` 命令（如果有）；
@@ -211,7 +256,9 @@ verify；只读任务可以没有 verify，但不能把“没定义验证”写�
 | `index.symbols` | `ui index` 输出 | 保守前缀匹配，不是 AST 符号表 |
 | `index.indexedLines` | manifest 求和 | 包含 README/docs；这是本框架的“行数”口径 |
 | `index.durationMs` | 墙钟 | 含进程启动；同一机器内比较 |
-| `run.rc` / `run.reason` | 子进程 / journal `turn/end` | rc=0 但 reason≠done 仍算失败 |
+| `run.rc` / `run.reason` | 子进程 / journal `turn/end` | rc=0 但 reason≠done 仍算失败；`write_required` 单独归类 |
+| `run.requireWrite` / `run.writeRequirement` | 本次 argv 与运行前后快照 | 记录是否启用、来源和 `not_enforced/written/write_required/missing_write/incomplete` |
+| `requireWrite` / `requireWriteSource` | 任务 schema（category / require_write） | `category` 表示由类别默认开启，`explicit` 表示任务显式写了 true/false |
 | `run.tokens` | 状态行 `tok N/`；取不到才用 journal 快照求和 | 报告写 `tokensSource` |
 | `run.toolCalls` | journal 最终 `turn/end`；回退状态行/tool/start | 不含被拒绝的调用 |
 | `run.durationMs` | 墙钟 | 包含模型与工具时间 |
@@ -304,8 +351,10 @@ bash tools/verify_bench_repos.sh
 它验证：报告结构、输入指纹、`run-manifest.json` 哈希、12 个 fixture 的 index 指标、
 占位符 SKIP、provider 命令不落盘、`..` 越界/空目录/缺失路径被拒绝且不终止其他仓库，
 `--provider-cmd` 确实经 `UI_MODEL_CMD` 传给子进程、假 provider 失败被隔离为任务失败，
-以及修改类任务缺 verify、额外文件判定和 retry 汇总，还有证据归档——journal/diff 落盘、
-明文密钥不进归档、清单指纹与 `SHA256SUMS` 和磁盘一致。
+修改类任务缺 verify、额外文件判定和 retry 汇总，证据归档——journal/diff 落盘、
+明文密钥不进归档、清单指纹与 `SHA256SUMS` 和磁盘一致，以及 require-write 接线
+（假 ui 脚本验证：code-modification 任务的 argv 含 `--require-write`，只读任务与
+`require_write: false` 不含；`reason=write_required` 与“启用后零变化”都判失败）。
 它**不调用真实 provider**（第 6 项只用一个立即退出的本地假命令，不联网）。
 
 ## 9. 已知边界
@@ -314,6 +363,9 @@ bash tools/verify_bench_repos.sh
 - `changedFiles` 是 size+mtime 快照，不是 git diff；大仓库扫描有 20 万文件上限。
 - `tokens` 是 UI 账本口径；不同 provider 的 usage 上报可能不一致。
 - 默认每个任务只跑一次；`--attempts` 仅对 model_error 且未改文件重试，没有多 seed、没有置信区间。
+- `--require-write` 依赖 ui 版本支持；不认这个开关的 ui 可能忽略未知参数、仍以 `done`
+  结束，报告里能看到 `run.writeRequirement.outcome=missing_write` 并判失败，
+  不会假装通过。该检查只看 size+mtime 快照，不读取内核的写入记录。
 - `ui index` 的 symbol 提取是保守前缀匹配，不解析 AST，不能当代码理解能力指标。
 - 框架不与 SWE-bench、Terminal-Bench 等榜单对齐，不承诺可比性。
 - 真实任务可能修改仓库；正式评测应使用一次性 clone，跑完丢弃，不要在原仓库上反复跑。
