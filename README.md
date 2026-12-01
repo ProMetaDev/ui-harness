@@ -19,10 +19,10 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 - **0.3.0（本地开发版，尚未打 tag）**：checkpoint GC（保留窗口 + 未引用 blob 清理）、
   review 事务化（先写 intent 再改文件；`ui review --pending/--reconcile` 对账崩溃遗留）、
   审计签名/锚定与本地 WORM 风格存储、OIDC/RBAC/可写管理台，以及 metrics/Postgres/容器 runner 等可选 L2 已落地。
-  0.3.0 基线二进制已跑通 **24h soak**（8580 轮，0 失败，见 [docs/48](docs/48-soak.md)）；RC 安全修复收口后已从干净提交 `ff19617` 重新冻结最终 v4 RC（SHA-256 `e5140d82…051607`），累计活跃 24h soak 正在运行。
+  0.3.0 基线二进制已跑通 **24h soak**（8580 轮，0 失败，见 [docs/48](docs/48-soak.md)）；RC 安全修复收口后已从干净提交 `ff19617` 重新冻结最终 v4 RC（SHA-256 `e5140d82…051607`），累计活跃 24h soak 已通过（8470 轮，0 失败）。真实 Qwen3 的 10 仓库 × 120 任务评测已完成：83 成功 / 37 失败（只读 79/80，修改 4/40），详见 [docs/10](docs/10-bench.md)。
 - **企业单租户**：M1 受信代理/RBAC 已落地最小闭环；M6 角色矩阵/用户映射与审计 API 已接入，`/admin` 提供可写的角色矩阵与用户表单，本地用户表 `.ui/users.json` 是唯一事实；OIDC userinfo 适配层在 `adapters/oidc/`；Postgres/runner/metrics/audit/admin 是可选 L2。
 - **未完成**：OIDC authorization code flow（token 仍由现有 OIDC 客户端获取）、真实付费 provider 长跑、S3 Object Lock；
-  最终 v4 RC 的 24h soak 与真实 Qwen3 的正式 10 仓库 × 120 任务评测正在运行，两项完成前不能把 0.3.0 称为最终验收通过；
+  最终 v4 RC 的累计活跃 24h soak 与正式 120 任务评测均已完成，尚未创建 `v0.3.0` tag；
   4 个 soak 脚本的公共层待抽（见 [tools/README](tools/README.md)）。
 - 门禁：`tools/debug.sh` 共 **57 项**（构建 + 端到端 + 攻击场景 + 跨平台）；通过数以实际输出为准，当前数字快照见 [docs/23](docs/23-status.md)。
 
