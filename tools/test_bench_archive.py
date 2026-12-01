@@ -108,6 +108,10 @@ with tempfile.TemporaryDirectory() as tmp:
                    "tasks": {"name": "t", "sha256": "b" * 64, "bytes": 1}},
         "host": {}, "limits": {}, "repos": [], "notes": [], "durationMs": 1,
     }
+    # 调用方常把 runner 的 stdout/stderr 重定向到这里；写入尚未结束的文件不能进校验和，
+    # 否则 `sha256sum -c` 必然对不上终态。
+    (out / "stdout.txt").write_text("调用方重定向的输出还在继续写\n", encoding="utf-8")
+    (out / "stderr.txt").write_text("同上\n", encoding="utf-8")
     br.write_report(report, out)
     manifest = json.loads((out / "run-manifest.json").read_text(encoding="utf-8"))
     assert manifest["archive"]["files"] == 8  # 3 + 3 + 2（plain 那次没有 journal）
@@ -117,10 +121,15 @@ with tempfile.TemporaryDirectory() as tmp:
         assert sha256(path) == row["sha256"], name
     sums = (out / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
     assert sums
+    names = []
     for line in sums:
         digest, name = line.split("  ", 1)
+        names.append(name)
         assert sha256(out / name) == digest, name
     assert any(line.endswith("  run-manifest.json") for line in sums)
     assert not any(line.endswith("  SHA256SUMS") for line in sums)
+    # 校验和集合 = 清单里的文件 + 清单自身；调用方日志与任何新出现的文件都不在内。
+    assert set(names) == set(manifest["files"]) | {"run-manifest.json"}
+    assert "stdout.txt" not in names and "stderr.txt" not in names
 
 print("PASS bench archive: journal/diff archived redacted, manifest and checksums agree")

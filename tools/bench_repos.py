@@ -1334,7 +1334,8 @@ def write_run_manifest(report, out, json_path, md_path):
             "本清单只校验本次输出与输入指纹，不包含 provider 命令、环境变量或 API key。",
             "journal 与 changes.diff 已随输出归档在 archive/ 下（脱敏副本）；"
             "原始工作区不再需要保留。",
-            "SHA256SUMS 是 GNU sha256sum 格式，可 `sha256sum -c SHA256SUMS` 离线校验。",
+            "SHA256SUMS 是 GNU sha256sum 格式，覆盖本清单列出的文件与清单自身"
+            "（不包含调用方重定向的 stdout/stderr 日志），可 `sha256sum -c SHA256SUMS` 离线校验。",
         ],
     }
     path = out / "run-manifest.json"
@@ -1350,11 +1351,15 @@ def write_report(report, out):
     json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_report_md(report, md_path)
     manifest_path = write_run_manifest(report, out, json_path, md_path)
-    # 校验和最后写：它要覆盖 run-manifest.json，但不覆盖自己。
-    checksum_files = {}
-    for path in sorted(out.rglob("*")):
-        if path.is_file() and path.name != "SHA256SUMS":
-            checksum_files[path.relative_to(out).as_posix()] = file_fingerprint(path)
+    # 校验和最后写：覆盖清单列出的文件与清单自身，但不覆盖自己。不能整目录扫——
+    # 调用方常把本进程的 stdout/stderr 重定向到 <out>/stdout.txt、stderr.txt，写校验和
+    # 时那两个句柄还没关，扫进来必然得到落后于终态的哈希，`sha256sum -c` 会红。
+    checksum_files = {
+        "report.json": file_fingerprint(json_path),
+        "report.md": file_fingerprint(md_path),
+        "run-manifest.json": file_fingerprint(manifest_path),
+    }
+    checksum_files.update(archive_fingerprints(out))
     write_checksums(out, checksum_files)
     return json_path, md_path, manifest_path
 
