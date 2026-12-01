@@ -17,15 +17,7 @@ set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 cd "$UI_ROOT"
 
-# WSL 里 worktree 的 .git 可能写着 Windows 路径（gitdir: X:/...），git 读不懂。
-# 显式把它翻成 GIT_DIR/GIT_WORK_TREE；普通 checkout 上 git 正常，自动跳过。
-if ! git rev-parse --git-dir >/dev/null 2>&1 && [ -f .git ] && command -v wslpath >/dev/null 2>&1; then
-  gitdir=$(sed -n 's/^gitdir:[[:space:]]*//p' .git | head -1)
-  if [ -n "$gitdir" ]; then
-    export GIT_DIR="$(wslpath -u "$gitdir")"
-    export GIT_WORK_TREE="$UI_ROOT"
-  fi
-fi
+# worktree 里 `.git` 指向 Windows 路径的兜底在 env.sh 里统一处理，这里不再重复。
 
 is_num() {
   case "${1:-}" in
@@ -40,6 +32,22 @@ VERSION=$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.t
 
 GATES=$(grep -c '^run ' tools/debug.sh 2>/dev/null)
 is_num "$GATES" || GATES=0
+# 内置工具数从唯一的清单来源算，不再手抄：registry() 里每个 Tool 都以
+# `name: "xxx",` 起头（本文件上面那条 cite 也钉着 registry 的位置）。
+# 减去 MCP 与插件网关两个入口——文档把它们单列在「+ MCP + 插件网关」里。
+# 工具数只能从**唯一清单**里数：`registry()` 函数体内那些 `name: "…"`。
+# 踩过两代坑：①写死数字（0.3.1 加了 `fs_append` 就成了假话）；②对整个
+# tools.rs 数 `name:` 再减一个魔数——`plan` 这种函数外的 `name:` 一多就偏，
+# 实测把 14 数成了 13。所以限定在 `pub fn registry()` 到它的收尾 `]` 之间；
+# 收尾必须按缩进认（`^    ]`），函数体里的 `vec![…]`/`&[…]` 闭合也是 `]`，
+# 只写 `^\s*]$` 会在第 5 个工具那里提前收工。
+TOOLS=$(awk '
+  /^pub fn registry\(\)/ { inreg = 1; next }
+  inreg && /^ {4}\][[:space:]]*$/ { exit }
+  inreg && /^[[:space:]]+name: "[a-z_]+",/ { c++ }
+  END { print c + 0 }
+' ui-core/src/tools.rs 2>/dev/null)
+is_num "$TOOLS" || TOOLS=0
 DOCS=$(find docs -maxdepth 1 -type f -name '*.md' | wc -l | tr -d ' ')
 CORE=$(cat ui-core/src/*.rs 2>/dev/null | wc -l | tr -d ' ')
 CLI=$(cat ui-cli/src/*.rs 2>/dev/null | wc -l | tr -d ' ')
@@ -62,12 +70,12 @@ else
   CAVEAT='本机未能重跑 `tools/count_tests.sh`，测试数沿用上一次快照；要刷新当前值请在有 cargo 的环境重跑本脚本。'
 fi
 
-python3 - "$DATE" "$VERSION" "$TESTS" "$CORE" "$CLI" "$TL" "$GATES" "$DOCS" "$COMMITS" "$TAGS" "$LATEST" "$CAVEAT" <<'PY'
+python3 - "$DATE" "$VERSION" "$TESTS" "$CORE" "$CLI" "$TL" "$GATES" "$DOCS" "$COMMITS" "$TAGS" "$LATEST" "$CAVEAT" "$TOOLS" <<'PY'
 import io
 import re
 import sys
 
-(date, version, tests, core, cli, tl, gates, docs, commits, tags, latest, caveat) = sys.argv[1:13]
+(date, version, tests, core, cli, tl, gates, docs, commits, tags, latest, caveat, tools) = sys.argv[1:14]
 
 p = 'docs/23-status.md'
 t = io.open(p, encoding='utf-8').read()
@@ -106,7 +114,7 @@ table = (
     f'| Rust 代码 | **{core} 行** core + **{cli} 行** cli（零第三方依赖） |\n'
     f'| 测试 | **{tests} 个**（{tl} 行测试代码） |\n'
     f'| 门禁 | **{gates} 项**（`bash tools/debug.sh`） |\n'
-    '| 工具 | 13 个 + MCP + 插件网关 |\n'
+    f'| 工具 | **{tools} 个** + MCP + 插件网关（清单只有一份：`ui-core/src/tools.rs` 的 `registry()`） |\n'
     f'| 文档 | **{docs} 篇**（另有 `tools/README.md` 索引） |\n'
     f'| 提交 / 标签 | {commits} 个 / {tags} 个标签（最新 `{latest}`） |\n'
     f'| CI | GitHub Actions 三个 job：`linux`（{gates} 项门禁，含文档一致性与隐私两档）'

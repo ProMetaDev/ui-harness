@@ -1343,6 +1343,10 @@ fn cmd_doctor(args: &Args) -> Result<i32, String> {
                 ("path", Json::from("src/main.rs")),
                 ("content", Json::from("")),
             ]),
+            "fs_append" => Json::obj(vec![
+                ("path", Json::from("src/main.rs")),
+                ("text", Json::from("")),
+            ]),
             "fs_search" => Json::obj(vec![("pattern", Json::from("TODO"))]),
             _ => Json::obj(vec![("command", Json::from("echo hi"))]),
         };

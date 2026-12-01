@@ -12,7 +12,7 @@ use crate::protected::{
 };
 use crate::skill::Catalog;
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -87,7 +87,7 @@ impl Ctx {
 ///
 /// 相对路径一路 `..` 到根之上时保留 `..`，绝不悄悄变成「当前目录」——
 /// 否则另一种形态的越界路径会重新匹配上工作区规则。
-fn lexical_normalize(path: &Path) -> PathBuf {
+pub(crate) fn lexical_normalize(path: &Path) -> PathBuf {
     use std::path::Component;
     // 相对路径没有 `..` 就不动：库调用方可以传 `demo` 或 `.`，这时折掉
     // `./` 会让按 workspace 拼出来的策略 pattern（`./**`）匹配不上。
@@ -350,6 +350,14 @@ fn fs_edit_run(args: &Json, ctx: &Ctx) -> ToolResult {
         Err(e) => return ToolResult::err(e),
     };
     let replace_all = args.bool_at("replaceAll").unwrap_or(false);
+    if old.is_empty() {
+        // 空串在 Rust 的 matches() 里会匹配每一个位置（"a".matches("")==2）。
+        // 让它走到下面的计数分支，模型会收到一句"原文出现 N 次"，完全读不懂。
+        return ToolResult::err(
+            "参数 `old` 不能为空（空串会匹配文件的每一处）；要在文件里新增内容请改用 fs_append。"
+                .to_string(),
+        );
+    }
     let p = ctx.resolve(&rel);
     // 编辑既是读也是写，按写的那一档判：`.ui/tool-output/` 的读例外
     // 不适用于它，否则"读回全文"变成"改写全文"。
@@ -358,16 +366,44 @@ fn fs_edit_run(args: &Json, ctx: &Ctx) -> ToolResult {
     }
     let before = match fs::read_to_string(&p) {
         Ok(t) => t,
-        Err(_) => return ToolResult::err(format!("文件不存在: {}", rel)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return ToolResult::err(format!("文件不存在: {}", rel))
+        }
+        Err(e) => return ToolResult::err(format!("读取文件失败: {}", e)),
     };
     let count = before.matches(&old).count();
     if count == 0 {
-        return ToolResult::err("没找到要替换的原文");
+        // 回执必须**可操作**：正式评测里 28 个"一个字都没改"的失败任务，
+        // 16 次编辑尝试 0 次成功，全靠一句"没找到要替换的原文"撑着——模型只能再猜一次。
+        // 这里只给文件规模与出口，**不回显任何正文**：把文件片段抄进错误串，
+        // 等于让同一份内容再走一遍 Journal 与网页出口，绕开落账前那道脱敏门。
+        return ToolResult::err(format!(
+            "没找到要替换的原文：{} 有 {} 行 / {} 字节，`old` 不是文件里逐字存在的片段。\
+             请先 fs_read 要改的那几行再编辑；若任务是在文件里新增内容，改用 fs_append（追加到末尾）。",
+            rel,
+            before.lines().count(),
+            before.len()
+        ));
     }
     if count > 1 && !replace_all {
+        // 给行号不给正文：模型要的是"这 N 处分别在哪"，不是文件副本。
+        // 只取前 8 处——`old` 是 `\n` 这类高频串时，全量行号会把回执撑爆。
+        let mut hits: Vec<usize> = Vec::new();
+        for (pos, _) in before.match_indices(&old).take(8) {
+            hits.push(before[..pos].matches('\n').count() + 1);
+        }
+        let mut shown = hits
+            .iter()
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join("、");
+        if count > hits.len() {
+            shown.push_str(&format!("…（共 {} 处）", count));
+        }
         return ToolResult::err(format!(
-            "原文出现 {} 次；请给更精确的片段，或设 replaceAll: true",
-            count
+            "原文出现 {} 次（起始行：{}）；请把 `old` 扩到唯一的上下文（连前后各一行），\
+             只有确实要替换全部时才设 replaceAll: true。若任务是新增内容，改用 fs_append。",
+            count, shown
         ));
     }
     let after = if replace_all {
@@ -379,6 +415,62 @@ fn fs_edit_run(args: &Json, ctx: &Ctx) -> ToolResult {
         return ToolResult::err(format!("写入失败: {}", e));
     }
     ToolResult::ok(format!("已编辑 {}（{} 处）", p.display(), count))
+}
+
+/// 追加写入。存在理由很具体：正式评测的 40 个修改任务几乎都是"在文件末尾加一段
+/// 实现"（见 `docs/58-improvement-roadmap.md` §1 E9）。用 `fs_edit` 做追加必须先猜
+/// 一段"末尾恰好存在的原文"，猜错就是那次 16 次编辑 0 次成功；用 `fs_write` 做追加
+/// 又要求模型手里已经有**整个文件**——它没有，于是不敢用，宁可不改。
+fn fs_append_effects(args: &Json, ctx: &Ctx) -> Vec<Effect> {
+    let p = args.str_at("path").unwrap_or("");
+    vec![Effect::new(
+        FS_WRITE,
+        ctx.resolve(p).to_string_lossy().to_string(),
+    )]
+}
+
+fn fs_append_run(args: &Json, ctx: &Ctx) -> ToolResult {
+    let rel = match arg_str(args, "path") {
+        Ok(v) => v,
+        Err(e) => return ToolResult::err(e),
+    };
+    let text = match arg_str(args, "text") {
+        Ok(v) => v,
+        Err(e) => return ToolResult::err(e),
+    };
+    if text.is_empty() {
+        return ToolResult::err("参数 `text` 不能为空：空追加不改任何东西，请给出要写入的内容。");
+    }
+    let p = ctx.resolve(&rel);
+    if blocked_write(ctx, &p) {
+        return ToolResult::err(protected_error(&p));
+    }
+    // 只追加、不创建：路径写错时"顺手创建"会留下一个没人要的新文件，
+    // 而评测的 expect 检查正是"没有多余改动"。要新建请用 fs_write。
+    let mut file = match fs::OpenOptions::new().append(true).open(&p) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return ToolResult::err(format!(
+                "文件不存在: {}（fs_append 只往已有文件末尾追加；要新建文件请用 fs_write）",
+                rel
+            ))
+        }
+        Err(e) => return ToolResult::err(format!("打开文件失败: {}", e)),
+    };
+    // 原样追加，**不补换行**：悄悄改写参数正是这项目撤过的那类"把失败当成功"。
+    // 需要换行由调用方自己写进 text，回执里也如实报字节数，模型能核对。
+    if let Err(e) = file.write_all(text.as_bytes()) {
+        return ToolResult::err(format!("写入失败: {}", e));
+    }
+    if let Err(e) = file.flush() {
+        return ToolResult::err(format!("写入失败: {}", e));
+    }
+    drop(file);
+    ToolResult::ok(format!(
+        "已原样追加 {} 字节到 {}（未自动补换行）",
+        text.len(),
+        p.display()
+    ))
 }
 
 fn fs_search_effects(_args: &Json, ctx: &Ctx) -> Vec<Effect> {
@@ -1056,7 +1148,7 @@ pub fn registry() -> Vec<Tool> {
         },
         Tool {
             name: "fs_edit",
-            summary: "替换文件里一处精确原文",
+            summary: "替换文件里一处刚读到的精确原文；新增内容请用 fs_append",
             idempotent: false,
             params: &[
                 ("path", "string", true),
@@ -1066,6 +1158,14 @@ pub fn registry() -> Vec<Tool> {
             ],
             effects: fs_edit_effects,
             run: fs_edit_run,
+        },
+        Tool {
+            name: "fs_append",
+            summary: "把 text 原样追加到已存在文件末尾（不补换行；新建用 fs_write）",
+            idempotent: false,
+            params: &[("path", "string", true), ("text", "string", true)],
+            effects: fs_append_effects,
+            run: fs_append_run,
         },
         Tool {
             name: "fs_search",
@@ -1171,6 +1271,192 @@ mod tests {
         );
         assert!(!r.ok);
         assert!(r.error.unwrap().contains("2 次"));
+    }
+
+    #[test]
+    fn edit_distinguishes_unreadable_text_from_a_missing_file() {
+        let c = ctx();
+        fs::write(c.workspace.join("binary.dat"), [0xff, 0xfe]).unwrap();
+        let r = (find(&registry(), "fs_edit").unwrap().run)(
+            &Json::obj(vec![
+                ("path", Json::from("binary.dat")),
+                ("old", Json::from("before")),
+                ("new", Json::from("after")),
+            ]),
+            &c,
+        );
+        assert!(!r.ok);
+        let error = r.error.unwrap();
+        assert!(error.starts_with("读取文件失败: "), "{error}");
+        assert!(!error.starts_with("文件不存在: "), "{error}");
+    }
+
+    /// 正式评测里 28 个"一个字都没改"的修改任务，靠的就是一句读不出下一步的
+    /// "没找到要替换的原文"（`docs/58-improvement-roadmap.md` §2 F1）。
+    /// 这条测试钉住两点：回执必须给出下一步，且不得把文件正文抄进错误串。
+    #[test]
+    fn edit_failure_receipt_names_the_way_out_without_echoing_content() {
+        let c = ctx();
+        let body = "a\nsk-live-token-42\nc\n";
+        fs::write(c.workspace.join("nochange.txt"), body).unwrap();
+        let r = (find(&registry(), "fs_edit").unwrap().run)(
+            &Json::obj(vec![
+                ("path", Json::from("nochange.txt")),
+                ("old", Json::from("不存在的原文")),
+                ("new", Json::from("x")),
+            ]),
+            &c,
+        );
+        let error = r.error.unwrap();
+        assert!(error.starts_with("没找到要替换的原文"), "{error}");
+        assert!(error.contains("3 行"), "{error}");
+        assert!(error.contains("fs_read"), "{error}");
+        assert!(error.contains("fs_append"), "{error}");
+        assert!(!error.contains("sk-live-token-42"), "回执不得回显正文：{error}");
+    }
+
+    #[test]
+    fn ambiguous_edit_receipt_gives_line_numbers_not_content() {
+        let c = ctx();
+        fs::write(
+            c.workspace.join("dup.txt"),
+            "x\nreturn 1\ny\nreturn 1\nz\nreturn 1\n",
+        )
+        .unwrap();
+        let r = (find(&registry(), "fs_edit").unwrap().run)(
+            &Json::obj(vec![
+                ("path", Json::from("dup.txt")),
+                ("old", Json::from("return 1")),
+                ("new", Json::from("return 2")),
+            ]),
+            &c,
+        );
+        let error = r.error.unwrap();
+        assert!(error.starts_with("原文出现 3 次"), "{error}");
+        assert!(error.contains("起始行：2、4、6"), "{error}");
+        assert!(!error.contains("return 1"), "回执不得回显正文：{error}");
+        assert!(error.contains("fs_append"), "{error}");
+        assert_eq!(
+            fs::read_to_string(c.workspace.join("dup.txt")).unwrap(),
+            "x\nreturn 1\ny\nreturn 1\nz\nreturn 1\n"
+        );
+    }
+
+    #[test]
+    fn empty_old_is_reported_as_a_bad_parameter() {
+        let c = ctx();
+        fs::write(c.workspace.join("empty-old.txt"), "a\nb\n").unwrap();
+        let r = (find(&registry(), "fs_edit").unwrap().run)(
+            &Json::obj(vec![
+                ("path", Json::from("empty-old.txt")),
+                ("old", Json::from("")),
+                ("new", Json::from("z")),
+            ]),
+            &c,
+        );
+        let error = r.error.unwrap();
+        assert!(error.starts_with("参数 `old` 不能为空"), "{error}");
+        assert_eq!(
+            fs::read_to_string(c.workspace.join("empty-old.txt")).unwrap(),
+            "a\nb\n"
+        );
+    }
+
+    #[test]
+    fn fs_append_writes_text_verbatim_at_the_end() {
+        let c = ctx();
+        let p = c.workspace.join("append.txt");
+        fs::write(&p, "line1\n").unwrap();
+        let tools = registry();
+        let tool = find(&tools, "fs_append").unwrap();
+        let r = (tool.run)(
+            &Json::obj(vec![
+                ("path", Json::from("append.txt")),
+                ("text", Json::from("line2\n")),
+            ]),
+            &c,
+        );
+        assert!(r.ok, "{:?}", r.error);
+        assert_eq!(fs::read_to_string(&p).unwrap(), "line1\nline2\n");
+
+        // 不补换行是刻意的：悄悄改写参数属于"把失败当成功"那一类教训。
+        let r2 = (tool.run)(
+            &Json::obj(vec![
+                ("path", Json::from("append.txt")),
+                ("text", Json::from("tail")),
+            ]),
+            &c,
+        );
+        assert!(r2.ok, "{:?}", r2.error);
+        assert!(r2.content.contains("未自动补换行"), "{}", r2.content);
+        assert_eq!(fs::read_to_string(&p).unwrap(), "line1\nline2\ntail");
+    }
+
+    #[test]
+    fn fs_append_neither_creates_files_nor_touches_protected_targets() {
+        let c = ctx();
+        let tools = registry();
+        let tool = find(&tools, "fs_append").unwrap();
+        let missing = (tool.run)(
+            &Json::obj(vec![
+                ("path", Json::from("never-created.txt")),
+                ("text", Json::from("x")),
+            ]),
+            &c,
+        );
+        let error = missing.error.unwrap();
+        assert!(error.starts_with("文件不存在: "), "{error}");
+        assert!(error.contains("fs_write"), "{error}");
+        assert!(
+            !c.workspace.join("never-created.txt").exists(),
+            "路径写错不能顺手新建一个文件"
+        );
+
+        fs::write(c.workspace.join(".env"), "A=1\n").unwrap();
+        let protected = (tool.run)(
+            &Json::obj(vec![
+                ("path", Json::from(".env")),
+                ("text", Json::from("B=2\n")),
+            ]),
+            &c,
+        );
+        assert!(protected.error.unwrap().contains("受保护目录不可访问"));
+        assert_eq!(fs::read_to_string(c.workspace.join(".env")).unwrap(), "A=1\n");
+
+        let empty = (tool.run)(
+            &Json::obj(vec![
+                ("path", Json::from("append.txt")),
+                ("text", Json::from("")),
+            ]),
+            &c,
+        );
+        assert!(empty.error.unwrap().starts_with("参数 `text` 不能为空"));
+    }
+
+    #[test]
+    fn fs_append_declares_one_write_effect_and_is_not_idempotent() {
+        let c = ctx();
+        let tools = registry();
+        let tool = find(&tools, "fs_append").unwrap();
+        assert!(!tool.idempotent, "重复追加会重复写内容");
+        let effects = (tool.effects)(
+            &Json::obj(vec![
+                ("path", Json::from("src/app.js")),
+                ("text", Json::from("x")),
+            ]),
+            &c,
+        );
+        assert_eq!(effects.len(), 1);
+        assert_eq!(effects[0].kind, crate::policy::FS_WRITE);
+        assert!(effects[0].target.ends_with("src/app.js"), "{}", effects[0].target);
+        assert_eq!(
+            registry()
+                .iter()
+                .filter(|t| t.name == "fs_append")
+                .count(),
+            1,
+            "内置清单只能有一份"
+        );
     }
 
     #[test]
