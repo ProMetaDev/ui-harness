@@ -24,7 +24,7 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 - **未完成**：OIDC authorization code flow（token 仍由现有 OIDC 客户端获取）、真实付费 provider 长跑、S3 Object Lock；
   最终 v4 RC 的累计活跃 24h soak 与正式 120 任务评测均已完成，`v0.3.0` tag 已推送到 `eea034d`；
   4 个 soak 脚本的公共层待抽（见 [tools/README](tools/README.md)）。
-- 门禁：`tools/debug.sh` 共 **57 项**（构建 + 端到端 + 攻击场景 + 跨平台）；通过数以实际输出为准，当前数字快照见 [docs/23](docs/23-status.md)。
+- 门禁：`tools/debug.sh` 共 **58 项**（构建 + 端到端 + 攻击场景 + 跨平台）；通过数以实际输出为准，当前数字快照见 [docs/23](docs/23-status.md)。
 
 企业单租户的长期路线、Phase 0 架构和运维 runbook 在
 [docs/35](docs/35-enterprise-roadmap.md) / [docs/36](docs/36-enterprise-phase0.md) /

@@ -325,6 +325,48 @@ if grep -RqF "CMD_LEAK_CANARY" "$TMP/provider/out" 2>/dev/null; then
 else
   ok "provider 命令原文没有进报告（只有它的输出）"
 fi
+if $PY - "$TMP/provider/out/report.json" <<'PY'
+import json, sys
+t = json.load(open(sys.argv[1], encoding="utf-8"))["repos"][0]["tasks"][0]
+ev = t.get("evidence") or {}
+assert ev.get("dir", "").startswith("archive/provider-probe/"), ev
+assert ev["diff"]["archived"] is True, ev
+assert ev["journal"]["redacted"] is True, ev
+PY
+then
+  ok "报告行指向归档目录（evidence.dir）"
+else
+  bad "报告行缺少 evidence 指向"
+fi
+ARCH="$TMP/provider/out/archive/provider-probe/01-t1/attempt-1"
+if [ -f "$ARCH/archive.json" ] && [ -f "$ARCH/changes.diff" ]; then
+  ok "任务证据落在 archive/<repo>/<NN>-<task>/attempt-1/"
+else
+  bad "任务证据没有归档（$ARCH）"
+fi
+if $PY - "$ARCH/archive.json" "$TMP/provider/out/run-manifest.json" "$TMP/provider/out/SHA256SUMS" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+meta = json.load(open(sys.argv[1], encoding="utf-8"))
+manifest = json.load(open(sys.argv[2], encoding="utf-8"))
+out = Path(sys.argv[2]).parent
+archived = [k for k in manifest["files"] if k.startswith("archive/")]
+assert archived, sorted(manifest["files"])
+for name in archived:
+    actual = hashlib.sha256((out / name).read_bytes()).hexdigest()
+    assert actual == manifest["files"][name]["sha256"], name
+sums = Path(sys.argv[3]).read_text(encoding="utf-8").splitlines()
+assert sums, "SHA256SUMS 为空"
+for line in sums:
+    digest, name = line.split("  ", 1)
+    actual = hashlib.sha256((out / name).read_bytes()).hexdigest()
+    assert actual == digest, name
+PY
+then
+  ok "归档指纹进 run-manifest.json，SHA256SUMS 与磁盘一致"
+else
+  bad "归档指纹/校验和断言失败"
+fi
 
 if "$PY" tools/test_bench_expect.py >"$TMP/expect.log" 2>&1; then
   ok "expect.no_extra_changes 会把额外文件判失败"
@@ -345,6 +387,11 @@ if "$PY" tools/test_bench_retry.py >"$TMP/retry.log" 2>&1; then
   ok "retry 只对 model_error 生效并累计 tokens"
 else
   bad "retry 自测失败" "$(tail -5 "$TMP/retry.log" 2>/dev/null)"
+fi
+if "$PY" tools/test_bench_archive.py >"$TMP/archive.log" 2>&1; then
+  ok "证据归档落盘、脱敏且指纹与 SHA256SUMS 一致"
+else
+  bad "证据归档自测失败" "$(tail -5 "$TMP/archive.log" 2>/dev/null)"
 fi
 
 echo

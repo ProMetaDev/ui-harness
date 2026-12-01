@@ -40,6 +40,13 @@ MAX_SCAN_FILES = 200000
 MAX_CHANGED_RECORDS = 200
 TAIL_CHARS = 4000
 
+# 归档（archive/ 目录）的边界。证据要留，但不能把评测包撑成工作区副本：
+# journal 16 MiB、diff 1 MiB、单个新增文件展开 256 KiB，超出就明确截断。
+ARCHIVE_DIRNAME = "archive"
+MAX_ARCHIVE_JOURNAL_BYTES = 16 * 1024 * 1024
+MAX_ARCHIVE_DIFF_BYTES = 1024 * 1024
+MAX_DIFF_FILE_BYTES = 256 * 1024
+
 EXCLUDE_DIRS = {
     ".git", ".ui", "target", "node_modules", "dist", "build",
     ".venv", "venv", "__pycache__", ".tox", ".mypy_cache",
@@ -347,9 +354,11 @@ def parse_json_block(text):
 def git_meta(repo):
     if not (repo / ".git").exists():
         return None, None, None
-    r = run_proc(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], repo, 10)
+    r = run_proc(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], repo, 10,
+                 env=git_env())
     commit = (r["stdout"].strip().splitlines() or [""])[0] if r["rc"] == 0 else ""
-    r2 = run_proc(["git", "-C", str(repo), "status", "--porcelain", "-uno"], repo, 10)
+    r2 = run_proc(["git", "-C", str(repo), "status", "--porcelain", "-uno"], repo, 10,
+                  env=git_env())
     dirty = None
     if r2["rc"] == 0:
         dirty = len([line for line in r2["stdout"].splitlines() if line.strip()])
@@ -485,6 +494,141 @@ def diff_workspace(before, after):
     for path in deleted:
         rows.append({"path": path, "change": "deleted"})
     return rows, len(rows)
+
+
+# ---------------------------------------------------------------------------
+# 证据归档（journal + changes.diff）
+#
+# 为什么：只留聚合计数时，"模型当时写的 old 是什么、它有没有 fs_read 过那个文件"
+# 答不出来（docs/58 F5）。journal 只活在工作区里，工作区一清就没了。这里在任务
+# 结束、工作区被清之前，把**脱敏副本**落进 <out>/archive/<repo>/<NN>-<task>/attempt-N/。
+#
+# 脱敏是第二道闸：journal 在落账前已经由内核脱敏（docs/23），这里再按 runner 的
+# SECRET_PATTERNS 过一遍。只换值、不换结构——这些模式都要求 `key:` / `key =`
+# 后面直接跟值，而 JSON 里键后面紧跟的是引号，所以不会破坏 JSON 行。
+# ---------------------------------------------------------------------------
+
+def _is_binary(data):
+    return b"\x00" in data[:8192]
+
+
+def _new_file_diff(rel, path):
+    """把一个新增文件渲染成可读的 new-file diff；二进制只留一行说明。"""
+    rel_safe = rel.replace("\\", "/")
+    try:
+        data = path.read_bytes()[:MAX_DIFF_FILE_BYTES]
+        total = path.stat().st_size
+    except OSError as exc:
+        return ["--- /dev/null", "+++ b/%s" % rel_safe, "# 读取失败：%s" % exc]
+    if _is_binary(data):
+        return ["--- /dev/null", "+++ b/%s" % rel_safe,
+                "# 二进制文件（%d 字节），未展开" % total]
+    text = data.decode("utf-8", "replace")
+    lines = text.splitlines()
+    out = ["--- /dev/null", "+++ b/%s" % rel_safe, "@@ -0,0 +1,%d @@" % len(lines)]
+    out.extend("+" + line for line in lines)
+    if total > MAX_DIFF_FILE_BYTES:
+        out.append("# 文件共 %d 字节，只展开前 %d 字节" % (total, MAX_DIFF_FILE_BYTES))
+    return out
+
+
+def workspace_diff(repo, changed_rows, limit=MAX_ARCHIVE_DIFF_BYTES):
+    """工作区相对 base 的 diff；不是 git 仓库时退化成改动清单。
+
+    返回 (text, truncated)。`git diff HEAD` 覆盖已跟踪文件的增删改；新增文件用
+    `changedRows` 里的 added 项逐条展开——它们不在 `git diff` 里。
+    """
+    parts = []
+    is_git = (Path(repo) / ".git").exists()
+    added = [row["path"] for row in changed_rows if row.get("change") == "added"]
+    if is_git:
+        base = run_proc(["git", "-C", str(repo), "rev-parse", "HEAD"], repo, 30,
+                        env=git_env())
+        head = (base["stdout"].strip().splitlines() or [""])[0] if base["rc"] == 0 else ""
+        parts.append("# base: %s" % (head or "unknown"))
+        diff = run_proc(["git", "-C", str(repo), "-c", "core.quotepath=false",
+                         "diff", "--no-color", "--no-ext-diff", "HEAD", "--"], repo, 120,
+                        env=git_env())
+        if diff["timedOut"]:
+            parts.append("# git diff 超时，已跟踪文件的差异不完整")
+        elif diff["stdout"].strip():
+            parts.append(diff["stdout"].rstrip("\n"))
+        for rel in added:
+            path = Path(repo) / rel
+            if path.is_file():
+                parts.append("\n".join(_new_file_diff(rel, path)))
+    else:
+        parts.append("# 工作区不是 git 仓库，只记录改动清单")
+        for row in changed_rows:
+            parts.append("%s\t%s" % (row.get("change"), row.get("path")))
+    text = redact("\n\n".join(p for p in parts if p) + "\n")
+    truncated = len(text.encode("utf-8")) > limit
+    if truncated:
+        text = text.encode("utf-8")[:limit].decode("utf-8", "ignore")
+        text += "\n# 归档截断：changes.diff 超过 %d 字节\n" % limit
+    return text, truncated
+
+
+def archive_task_evidence(repo, journal_path, changed_rows, task_dir, rel_dir):
+    """把一次尝试的脱敏 journal 与 changes.diff 落进归档目录。
+
+    返回 (meta, problems)。problems 非空时调用方要把任务判失败——
+    证据留不下来却说"跑完了"，正是本批要消灭的那种绿灯。
+    """
+    problems = []
+    task_dir.mkdir(parents=True, exist_ok=True)
+    meta = {
+        "dir": rel_dir,
+        "journal": {"archived": False, "redacted": True},
+        "diff": {"archived": False, "redacted": True},
+    }
+
+    if journal_path.is_file():
+        target = task_dir / "journal.jsonl"
+        written = 0
+        lines = 0
+        truncated = False
+        try:
+            with journal_path.open("r", encoding="utf-8", errors="replace") as src, \
+                    target.open("w", encoding="utf-8", newline="\n") as dst:
+                for line in src:
+                    line = redact(line)
+                    if not line.endswith("\n"):
+                        line += "\n"
+                    size = len(line.encode("utf-8"))
+                    if written + size > MAX_ARCHIVE_JOURNAL_BYTES:
+                        truncated = True
+                        break
+                    dst.write(line)
+                    written += size
+                    lines += 1
+            meta["journal"] = {
+                "archived": True, "name": "journal.jsonl", "lines": lines,
+                "bytes": written, "truncated": truncated, "redacted": True,
+            }
+        except OSError as exc:
+            problems.append("journal 归档失败：%s" % exc)
+    else:
+        meta["journal"]["reason"] = "本次 run 没有生成 journal"
+
+    try:
+        diff_text, diff_truncated = workspace_diff(repo, changed_rows)
+        (task_dir / "changes.diff").write_text(diff_text, encoding="utf-8")
+        meta["diff"] = {
+            "archived": True, "name": "changes.diff",
+            "bytes": len(diff_text.encode("utf-8")),
+            "truncated": diff_truncated, "redacted": True,
+            "changedRows": len(changed_rows),
+        }
+    except OSError as exc:
+        problems.append("changes.diff 归档失败：%s" % exc)
+
+    try:
+        (task_dir / "archive.json").write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        problems.append("archive.json 写入失败：%s" % exc)
+    return meta, problems
 
 
 # ---------------------------------------------------------------------------
@@ -774,7 +918,7 @@ def task_verify_command(task, repo, timeout_sec):
     }
 
 
-def run_task(repo_rec, repo, task, ctx, task_index):
+def run_task(repo_rec, repo, task, ctx, task_index, attempt=1):
     row = base_task_row(task, task_index)
     row["indexOk"] = True
 
@@ -888,7 +1032,16 @@ def run_task(repo_rec, repo, task, ctx, task_index):
     passed, checks, expect_reason = eval_expect(task.get("expect"), repo, answer, changed_rows)
     row["expect"] = {"passed": passed, "checks": checks, "reason": expect_reason}
 
+    # 归档必须发生在工作区被清之前：journal 只活在工作区里。
+    # 每次尝试一个目录，重试不会互相覆盖；最终保留的是拿到最终结论的那次。
+    archive_rel = "/".join([ARCHIVE_DIRNAME, ctx["repo_slug"],
+                            "%02d-%s" % (task_index, safe), "attempt-%d" % attempt])
+    evidence, archive_problems = archive_task_evidence(
+        repo, journal_path, changed_rows, ctx["out"] / archive_rel, archive_rel)
+    row["evidence"] = evidence
+
     failures = []
+    failures.extend(archive_problems)
     if run["timedOut"]:
         failures.append("run 超时")
     elif run["rc"] != 0:
@@ -913,7 +1066,7 @@ def run_task_with_retries(repo_rec, repo, task, ctx, task_index):
     limit = max(1, min(5, int(ctx.get("attempts", 1))))
     rows = []
     for attempt in range(1, limit + 1):
-        row = run_task(repo_rec, repo, task, ctx, task_index)
+        row = run_task(repo_rec, repo, task, ctx, task_index, attempt=attempt)
         run = row.get("run") or {}
         rows.append({
             "attempt": attempt,
@@ -1118,7 +1271,47 @@ def write_report_md(report, path):
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def git_env():
+    """给 `git -C <repo>` 用的环境：清掉 GIT_DIR / GIT_WORK_TREE。
+
+    为什么：runner 常从 `tools/env.sh` 的 shell 里被调用，那份 env 在 linked
+    worktree 下会导出指向**别的仓库**的 GIT_DIR/GIT_WORK_TREE。带着它跑
+    `git -C <workspace> diff`，git 读的是那个仓库，diff 会张冠李戴；
+    自测里连 `git init` 后的 `git add` 都会报 128。
+    """
+    env = dict(os.environ)
+    for key in ("GIT_DIR", "GIT_WORK_TREE"):
+        env.pop(key, None)
+    return env
+
+
+def archive_fingerprints(out):
+    """archive/ 下每个证据文件的指纹；键是相对 <out> 的 posix 路径。"""
+    root = out / ARCHIVE_DIRNAME
+    files = {}
+    if root.is_dir():
+        for path in sorted(root.rglob("*")):
+            if path.is_file():
+                files[path.relative_to(out).as_posix()] = file_fingerprint(path)
+    return files
+
+
+def write_checksums(out, files):
+    """GNU sha256sum 格式，供 `sha256sum -c SHA256SUMS` 离线校验。"""
+    lines = ["%s  %s" % (meta["sha256"], name)
+             for name, meta in sorted(files.items())]
+    path = out / "SHA256SUMS"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
 def write_run_manifest(report, out, json_path, md_path):
+    files = {
+        "report.json": file_fingerprint(json_path),
+        "report.md": file_fingerprint(md_path),
+    }
+    archived = archive_fingerprints(out)
+    files.update(archived)
     manifest = {
         "schema": 1,
         "generatedAt": report["generatedAt"],
@@ -1128,13 +1321,20 @@ def write_run_manifest(report, out, json_path, md_path):
         "inputs": report.get("inputs", {}),
         "host": report.get("host", {}),
         "limits": report.get("limits", {}),
-        "files": {
-            "report.json": file_fingerprint(json_path),
-            "report.md": file_fingerprint(md_path),
+        "files": files,
+        "archive": {
+            "dir": ARCHIVE_DIRNAME,
+            "files": len(archived),
+            "layout": ("archive/<repo-slug>/<NN>-<task>/attempt-<N>/"
+                       "{journal.jsonl, changes.diff, archive.json}"),
+            "redacted": True,
+            "checksums": "SHA256SUMS",
         },
         "notes": [
             "本清单只校验本次输出与输入指纹，不包含 provider 命令、环境变量或 API key。",
-            "归档时请一并保存 report.json、report.md、run-manifest.json、answers/ 与任务使用的工作区/journal。",
+            "journal 与 changes.diff 已随输出归档在 archive/ 下（脱敏副本）；"
+            "原始工作区不再需要保留。",
+            "SHA256SUMS 是 GNU sha256sum 格式，可 `sha256sum -c SHA256SUMS` 离线校验。",
         ],
     }
     path = out / "run-manifest.json"
@@ -1150,6 +1350,12 @@ def write_report(report, out):
     json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_report_md(report, md_path)
     manifest_path = write_run_manifest(report, out, json_path, md_path)
+    # 校验和最后写：它要覆盖 run-manifest.json，但不覆盖自己。
+    checksum_files = {}
+    for path in sorted(out.rglob("*")):
+        if path.is_file() and path.name != "SHA256SUMS":
+            checksum_files[path.relative_to(out).as_posix()] = file_fingerprint(path)
+    write_checksums(out, checksum_files)
     return json_path, md_path, manifest_path
 
 
@@ -1361,7 +1567,7 @@ def run_bench(args):
             "--mock 是脚本化模型，只验证管线，不是模型能力评测。",
             "占位符 REPLACE_ME 的仓库被 SKIP，不产生结果。",
             "报告不记录 provider 命令原文、环境变量或 API key；只记录 UI_BIN 与版本。",
-            "run-manifest.json 记录 report.json/report.md 与 repos/tasks 输入文件的 SHA-256；归档时请一并保存。",
+            "run-manifest.json 记录 report.json/report.md、archive/ 下每个任务的证据文件与输入指纹；SHA256SUMS 可 `sha256sum -c` 校验。",
         ]
     else:
         report["notes"] = [
@@ -1370,7 +1576,7 @@ def run_bench(args):
             "changedFiles 由运行前后工作区 size+mtime 快照得出，不读取 git 历史；被 .gitignore 的文件也算。",
             "tokens 优先取 ui run 状态行，取不到才用 journal 中 prompt/snapshot 的 tokens 求和。",
             "报告不记录 provider 命令原文、环境变量或 API key；只记录 UI_BIN 与版本。",
-            "run-manifest.json 记录 report.json/report.md 与 repos/tasks 输入文件的 SHA-256；归档时请一并保存。",
+            "run-manifest.json 记录 report.json/report.md、archive/ 下每个任务的证据文件与输入指纹；SHA256SUMS 可 `sha256sum -c` 校验。",
         ]
 
     report["durationMs"] = int((time.time() - started) * 1000)

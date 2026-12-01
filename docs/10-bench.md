@@ -73,12 +73,14 @@ external │ tok 4269/200000 │ calls 3/60 │ 8s
 已经落地的框架与自测：
 
 - `tools/bench_repos.py`：仓库校验、`ui index` 指标、`ui run` 记录、`ui verify` 校验、
-  expect 判定、失败隔离、输入指纹与 `run-manifest.json`；
+  expect 判定、失败隔离、输入指纹、`run-manifest.json`，以及任务级证据归档
+  （`archive/<repo>/<NN>-<task>/attempt-N/` 下的脱敏 journal 与 `changes.diff`）与
+  `SHA256SUMS`；
 - 修改类任务声明 `changed` / `changed_any` 时必须提供 `verify`；
 - `bench/repos.example.json`：10 个真实仓库候选，路径全是 `REPLACE_ME/...`；
 - `bench/tasks.example.json`：12 个通用任务；
 - `tools/make_bench_fixtures.sh` + `tools/verify_bench_repos.sh`：12 个合成 fixture 的
-  dry-run/index 自测；fixture **不是真实仓库**，不产生真实数字。
+  dry-run/index 自测与证据归档自测；fixture **不是真实仓库**，不产生真实数字。
 - 2026-11-29 最终 v4 RC：UI SHA-256 `e5140d82…051607`，Qwen3 探针 1/1 通过；
   正式 120 任务已完成，证据目录为 `out/bench/rc-0.3.0-final-rust1.100-clean-20261128-qwen3-v4/`。
 

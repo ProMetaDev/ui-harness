@@ -8,7 +8,8 @@
 >
 > 更早的 3 个真实仓库 5 个只读 pilot，以及 1 个 Flask 仓库 3 个代码修改任务，
 > 属于小规模历史观察，不能替代正式结果。
-> 当前框架会输出 `report.json`、`report.md` 与 `run-manifest.json`；早期 pilot/change
+> 当前框架会输出 `report.json`、`report.md`、`run-manifest.json`、`archive/`（每个任务的
+> 脱敏 journal 与 `changes.diff`）与 `SHA256SUMS`；早期 pilot/change
 > 只留下叙述性记录，原始报告未归档，复现证据弱于后续运行。
 >
 > 2026-11-29 RC 验收中，10 仓库 × 120 任务使用固定 commit 输入、独立任务工作区，
@@ -22,7 +23,8 @@
 - `tools/make_bench_fixtures.sh`：生成 12 个合成多文件仓库（每个约 1500 行，明确非真实）。
 - `tools/verify_bench_repos.sh`：自测 dry-run/index、占位符 SKIP、越界拒绝、报告结构与证据清单。
 - `tools/test_bench_expect.py` / `tools/test_bench_tasks.py` / `tools/test_bench_retry.py` /
-  `tools/test_bench_evidence.py`：判定、修改任务 verify 强制、重试与归档指纹自测。
+  `tools/test_bench_evidence.py` / `tools/test_bench_archive.py`：判定、修改任务 verify 强制、
+  重试、归档指纹与证据归档（journal/diff/校验和）自测。
 - `bench/repos.example.json`：10 个真实仓库候选，`path` 全部是 `REPLACE_ME/...`。
 - `bench/tasks.example.json`：12 个通用任务。
 
@@ -219,7 +221,9 @@ verify；只读任务可以没有 verify，但不能把“没定义验证”写�
 | `taskVerify.rc` | 任务自己的命令 | 只有定义了 `verify` 才有 |
 | `attempts` / `retry.totalTokens` | 实际执行记录 | 默认 1 次；只对 model_error 且未改文件重试，token 汇总包含所有 attempt |
 | `inputs` / `host` | repos/tasks 文件指纹与本机信息 | 不记录 hostname、provider 命令、环境变量或 key |
-| `run-manifest.json` | 报告与输入文件的 SHA-256 | 归档时与 report.json/report.md 一起保存 |
+| `run-manifest.json` | 报告、归档证据与输入文件的 SHA-256 | `archive/` 下每个任务的 journal/diff 都在 `files` 里 |
+| `archive/<repo>/<NN>-<task>/attempt-N/` | 脱敏 journal + `changes.diff` + `archive.json` | 任务结束、工作区被清之前落盘；可 `ui replay --journal` 回放 |
+| `SHA256SUMS` | GNU sha256sum 格式 | `sha256sum -c SHA256SUMS` 离线校验整包 |
 
 报告不把上面任何一项折算成单一“总分”。不同仓库、不同任务、不同 provider 之间
 不能直接横向比较。
@@ -242,7 +246,8 @@ verify；只读任务可以没有 verify，但不能把“没定义验证”写�
   只能证明管线可用，不能证明模型能力。
 - `mode=real` + `model.kind=external`：真正的 provider 结果。必须同时归档
   repo commit、ui 版本、provider 名称/模型、任务文件 sha256、运行时间、`report.json`、
-  `report.md` 与 `run-manifest.json`。`--provider-cmd` 模式请用 `--model-label` 注明模型。
+  `report.md` 与 `run-manifest.json`；`archive/`（脱敏 journal + `changes.diff`）与
+  `SHA256SUMS` 由 runner 自动落盘，`--provider-cmd` 模式请用 `--model-label` 注明模型。
 
 占位符 `REPLACE_ME/...` 的仓库在报告里是 `skipped`，`index=null`，不会生成任何结果。
 越界路径（相对路径用 `..` 逃出 repos 文件目录）、不存在路径、空目录是 `invalid`，
@@ -299,7 +304,8 @@ bash tools/verify_bench_repos.sh
 它验证：报告结构、输入指纹、`run-manifest.json` 哈希、12 个 fixture 的 index 指标、
 占位符 SKIP、provider 命令不落盘、`..` 越界/空目录/缺失路径被拒绝且不终止其他仓库，
 `--provider-cmd` 确实经 `UI_MODEL_CMD` 传给子进程、假 provider 失败被隔离为任务失败，
-以及修改类任务缺 verify、额外文件判定和 retry 汇总。
+以及修改类任务缺 verify、额外文件判定和 retry 汇总，还有证据归档——journal/diff 落盘、
+明文密钥不进归档、清单指纹与 `SHA256SUMS` 和磁盘一致。
 它**不调用真实 provider**（第 6 项只用一个立即退出的本地假命令，不联网）。
 
 ## 9. 已知边界
