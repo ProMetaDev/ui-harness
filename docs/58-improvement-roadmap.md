@@ -29,9 +29,9 @@
 | E8 | 评测产物留存 | `out/bench/…/runs/<repo>/<task>/` 只有 `report.json` / `report.md` / `run-manifest.json` / `stdout.txt` / `answers/`；WSL 侧 `find /home/fairy/ui-bench -name journal.jsonl` **为空** | 120 份 run 级 journal 未归档 |
 | E9 | 任务口径 | `out/bench/…/tasks/axios.json` 的 `axios-m01-JoinUrlPath` | 要求"在 `lib/utils.js` **末尾**实现函数"，并在实现前后原样保留两行标记——本质是**插入**任务 |
 | E10 | 0.3.1 的实现（分支已提交，未推送） | `out/worktrees/edit-recovery-031-valid`，分支 `fix/0.3.1-edit-recovery` 已 rebase 到 main `bd2d02b`，领先 **7 个提交**（feat / fix(tools) / docs ×4 / chore） | `ui-core/src/agent.rs` +518、`tools.rs` +300/−8、`ui-cli/src/render.rs` +39、`main.rs` +4、新增 `ui-cli/tests/edit_recovery.rs`（61 行）与本报告、`Cargo.toml` 版本 0.3.1 |
-| E11 | 该实现的验证状态 | WSL Ubuntu-22.04 跑 `cargo test --offline -p ui-core -p ui-cli`（`CARGO_TARGET_DIR=target-031`） | **exit 0，499 passed**（main 是 484，本批 **+15**：`agent.rs` 7 条、`tools.rs` 7 条、`ui-cli/tests/edit_recovery.rs` 1 条） |
+| E11 | 该实现的验证状态 | WSL Ubuntu-22.04 跑 `cargo test --offline -p ui-core -p ui-cli`（`CARGO_TARGET_DIR=target-031`，rustup 1.100） | **exit 0，499 passed / 0 failed / 1 ignored**（在提交 `e62f5db` 上重测；main 是 484，本批 **+15**：`agent.rs` 7 条、`tools.rs` 7 条、`ui-cli/tests/edit_recovery.rs` 1 条） |
 | E12 | 发布状态 | `v0.3.0 → eea034d`，main `bd2d02b`，CI run 154/155 均 success | 24h soak 8470 轮 0 失败；277 提交 / 19 标签 |
-| E13 | 门禁与环境 | `bash tools/debug.sh`（57 项）、`tools/env.sh`、`tools/verify_head_clean.sh` | rebase 到 `bd2d02b` 后重跑：**57 项全绿，exit 0**。首轮曾是 56/57，唯一红的"干净检出可构建"是**环境红不是代码红**：脚本里的全局 `git worktree prune` 在 WSL 下把本 worktree 的 `.git/worktrees/<id>/` 当孤儿删了，工作树一度与 HEAD/index 失联（手工重建 admin 目录 + `git read-tree HEAD` 复原，改动未丢）。改后：不再全局 prune、linked worktree 改走 `git archive` 导出同一 ref（实测 `检出方式：archive` → 干净导出构建出 `ui 0.3.1 (commit 13f1d30)`、知识单测 11 passed）；`env.sh` 统一翻译 Windows 形式的 `gitdir:`，`verify_docs.sh` 在 worktree 里也真绿（**86/86**）。导出版本号带 `-dirty` 后缀是**故意的**：`ui-cli/build.rs` 跑的那句 `git status --porcelain --untracked-files=no` 一旦拿不到"干净"的证据就写 dirty，宁可难看不可说谎 |
+| E13 | 门禁与环境 | `bash tools/debug.sh`（57 项）、`tools/env.sh`、`tools/verify_head_clean.sh` | rebase 到 `bd2d02b` 后重跑，并在提交 `e62f5db` 上再跑一次：**57 项全绿，exit 0**（采集在 `target-031/round1-final.log`）。首轮曾是 56/57，唯一红的"干净检出可构建"是**环境红不是代码红**：脚本里的全局 `git worktree prune` 在 WSL 下把本 worktree 的 `.git/worktrees/<id>/` 当孤儿删了，工作树一度与 HEAD/index 失联（手工重建 admin 目录 + `git read-tree HEAD` 复原，改动未丢）。改后：不再全局 prune、linked worktree 改走 `git archive` 导出同一 ref（实测 `检出方式：archive` → 干净导出构建出 `ui 0.3.1 (commit e62f5db-dirty)`、知识单测 11 passed、整条门禁 PASS）；`env.sh` 统一翻译 Windows 形式的 `gitdir:`，`verify_docs.sh` 在 worktree 里也真绿（**86/86**，exit 0）。导出版本号带 `-dirty` 后缀是**故意的**：`ui-cli/build.rs` 跑的那句 `git status --porcelain --untracked-files=no` 一旦拿不到"干净"的证据就写 dirty，宁可难看不可说谎 |
 
 代码位置（main `bd2d02b`）：`fs_edit` 匹配在 `ui-core/src/tools.rs:339-380`
 （错误串在 `:365` 与 `:367-371`），工具清单与参数表在 `ui-core/src/tools.rs:864` 的
@@ -262,12 +262,15 @@ F1（先修原因再谈预算）；不加第三方依赖（零依赖是内核的
 - 版本发布的提交只含文档与代码本身；`ui-cli/assets` 的未提交改动继续隔离（D2 决定去留）。
 - 提交在 Windows 侧做（行尾视图干净），推送与打 tag 在 WSL 侧做（凭据在那边），
   tag 必须 `== 远端 main` 且 CI passing（`tools/tag.sh` 已强制）。
-- **WSL 里跑 linked worktree 的两条硬规矩**（本批踩过，代价是差点丢掉整批改动）：
+- **WSL 里跑 linked worktree 的三条硬规矩**（本批踩过，代价是差点丢掉整批改动）：
   ①任何脚本都不许在 linked worktree 里执行全局 `git worktree prune`——WSL 读不懂
   `.git` 文件里那条 `gitdir: X:/...`，会把本 worktree 的 `.git/worktrees/<id>/` 当孤儿删掉，
   工作树文件还在但仓库身份、HEAD、index 一起没了（复原办法：手工写回 `HEAD`/`commondir`/`gitdir`
   三个文件 + `git read-tree HEAD`）。②依赖 `git ls-files`/`git rev-parse` 的守卫要先过
   `tools/env.sh` 的 Windows 路径翻译，否则报的是**环境红**，会被误读成代码坏了。
   `tools/verify_head_clean.sh` 因此在 linked worktree 里改走 `git archive` 导出——
-  与其"跳过并算通过"，不如换一条同样能证伪的路。
+  与其"跳过并算通过"，不如换一条同样能证伪的路。③自己临时写的采集脚本不许绕开
+  `tools/env.sh`：`bash mycheck.sh` 是非登录 shell，拿到的是 apt 的 cargo 1.75，
+  它会因 `Cargo.lock` v4 直接报错（本批第一次跑就是这条，TEST 步红了但不是代码红），
+  rustup 的 `~/.cargo/bin` 由 `env.sh` 前置进 PATH——要么 source 它，要么用登录 shell。
 - 每轮结束重跑 `tools/status_doc.sh` 与 `tools/changelog.sh`，数字由脚本来，不由我来。
