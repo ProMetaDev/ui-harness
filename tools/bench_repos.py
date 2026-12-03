@@ -242,6 +242,13 @@ def load_tasks(path):
             # 显式值优先：`require_write: false` 能压掉 code-modification 的默认值。
             require_write = explicit
             require_write_source = "explicit"
+        limits = {}
+        for key in ("max_steps", "max_tokens"):
+            value = row.get(key)
+            if value is not None:
+                if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                    raise Fatal("tasks[%d].%s 必须是正整数或省略" % (i, key))
+                limits[key] = value
         out.append({
             "id": task_id,
             "prompt": prompt,
@@ -250,6 +257,8 @@ def load_tasks(path):
             "category": category,
             "require_write": require_write,
             "require_write_source": require_write_source,
+            "max_steps": limits.get("max_steps"),
+            "max_tokens": limits.get("max_tokens"),
         })
     return out
 
@@ -1017,10 +1026,12 @@ def run_task(repo_rec, repo, task, ctx, task_index, attempt=1):
         # 只加在 `ui run` 自己的 argv 上。它是内核开关，不是 provider 参数：
         # provider 命令（UI_MODEL_CMD）保持原文，报告也不记录命令原文。
         cmd.append("--require-write")
-    if ctx.get("max_steps"):
-        cmd.extend(["--max-steps", str(ctx["max_steps"])])
-    if ctx.get("max_tokens"):
-        cmd.extend(["--max-tokens", str(ctx["max_tokens"])])
+    max_steps = task.get("max_steps") or ctx.get("max_steps")
+    max_tokens = task.get("max_tokens") or ctx.get("max_tokens")
+    if max_steps:
+        cmd.extend(["--max-steps", str(max_steps)])
+    if max_tokens:
+        cmd.extend(["--max-tokens", str(max_tokens)])
 
     extra_excludes = ([ctx["out"]] if _under_any(ctx["out"], [str(repo.resolve())]) else [])
     before, scan_before = snapshot_workspace(repo, extra_excludes)
