@@ -1019,6 +1019,8 @@ def run_task(repo_rec, repo, task, ctx, task_index, attempt=1):
         cmd.append("--require-write")
     if ctx.get("max_steps"):
         cmd.extend(["--max-steps", str(ctx["max_steps"])])
+    if ctx.get("max_tokens"):
+        cmd.extend(["--max-tokens", str(ctx["max_tokens"])])
 
     extra_excludes = ([ctx["out"]] if _under_any(ctx["out"], [str(repo.resolve())]) else [])
     before, scan_before = snapshot_workspace(repo, extra_excludes)
@@ -1651,6 +1653,7 @@ def run_bench(args):
             "ui": ui,
             "timeout": args.timeout,
             "max_steps": args.max_steps,
+            "max_tokens": args.max_tokens,
             "provider_cmd": provider_cmd,
             "mock": mock,
             "provider": args.provider,
@@ -1745,6 +1748,8 @@ def build_parser():
                    help="单任务最多尝试次数（默认 1；仅 model_error 且未改文件时重试）")
     p.add_argument("--max-steps", type=int, default=0,
                    help="传给 ui run 的 --max-steps；0 表示用 ui 默认")
+    p.add_argument("--max-tokens", type=int, default=0,
+                   help="传给 ui run 的 --max-tokens；0 表示用 ui 默认")
     p.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
                    help="单次子进程超时秒数（默认 %d）" % DEFAULT_TIMEOUT)
     p.add_argument("--dry-run", action="store_true",
