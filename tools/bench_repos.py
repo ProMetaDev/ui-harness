@@ -1017,6 +1017,8 @@ def run_task(repo_rec, repo, task, ctx, task_index, attempt=1):
         # 只加在 `ui run` 自己的 argv 上。它是内核开关，不是 provider 参数：
         # provider 命令（UI_MODEL_CMD）保持原文，报告也不记录命令原文。
         cmd.append("--require-write")
+    if ctx.get("max_steps"):
+        cmd.extend(["--max-steps", str(ctx["max_steps"])])
 
     extra_excludes = ([ctx["out"]] if _under_any(ctx["out"], [str(repo.resolve())]) else [])
     before, scan_before = snapshot_workspace(repo, extra_excludes)
@@ -1648,6 +1650,7 @@ def run_bench(args):
         ctx = {
             "ui": ui,
             "timeout": args.timeout,
+            "max_steps": args.max_steps,
             "provider_cmd": provider_cmd,
             "mock": mock,
             "provider": args.provider,
@@ -1740,6 +1743,8 @@ def build_parser():
     p.add_argument("--out", help="输出目录（默认 bench/out/run-<时间戳>）")
     p.add_argument("--attempts", type=int, default=1,
                    help="单任务最多尝试次数（默认 1；仅 model_error 且未改文件时重试）")
+    p.add_argument("--max-steps", type=int, default=0,
+                   help="传给 ui run 的 --max-steps；0 表示用 ui 默认")
     p.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
                    help="单次子进程超时秒数（默认 %d）" % DEFAULT_TIMEOUT)
     p.add_argument("--dry-run", action="store_true",
