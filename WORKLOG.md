@@ -1,5 +1,24 @@
 # Worklog
 
+## 2026-12-05 · 0.4.0 编辑闭环与可审计 Skill
+
+- `ui run --require-write`：修改类任务零成功写入时以 `write_required` 结束、退出非零；
+  只对修改任务生效，读-only/chat/TUI/worker 默认行为不变。
+- 核心 prompt 1–11：最终回答复述函数名/签名；签名与标记逐字符一致；
+  只用已有导入/标准库符号；只改任务要求文件；标记区间自包含；严格边界；
+  不给任务函数加 cfg/feature 门控。
+- benchmark 支持任务级 `max_steps` / `max_tokens`、额外文件判定、
+  `require_write` 自动接线、任务级证据归档与校验和。
+- 真实 10 仓库 × 40 modify：三次完整单跑 38/40、37/40、**40/40**；
+  最终次 `taskVerify=40/40`、`changed=40/40`；证据见
+  `bench/results/2026-12-04-40of40.md`。
+- `auditable-change` Skill MVP：`skills/auditable-change/`、审计 bundle
+  （manifest/journal/diff/verify/replay/SHA256SUMS）、`verify-bundle.sh`、
+  mock smoke test；真实 0.4.0 二进制跑通 `sha256sum -c` 与 `ui verify`。
+- 0.4.0 release 分支门禁：cargo test 506 项、docs 86/86、independence、bench 30/30；
+  24h soak 已启动（`/home/fairy/ui-soak-v040-state.json`），尚未跑满。
+- 主 worktree 的 UI 未提交改动与 0.3.0 证据文档未混入 release 分支；tag 等 soak/CI 完成。
+
 ## 2026-12-01 · 最终 v4 RC 验收完成，证据归档无缺口
 
 - 最终 v4 RC（`ff19617`，SHA-256
