@@ -1,0 +1,268 @@
+# Auditing the Auditor
+
+## Task Validity and Run-to-Run Reliability in Agentic Code-Modification Benchmarks
+
+Status: technical-report draft · not peer reviewed.
+
+## Abstract
+
+Agentic code-modification benchmarks increasingly report a single success rate for a
+model–harness pair. We audit the evaluation itself on a 10-repository, 40-task
+modification suite. We separate four failure sources: code behavior, task
+specification/check mismatch, environment and budget constraints, and run-to-run
+variance. Across three complete runs of the same final configuration we observe
+38/40, 37/40, and 40/40 strict successes. Thirty-five tasks pass in all three runs,
+none fail in all three, and five flip. Repeating the five flipped tasks 19 times
+yields 13 strict successes and 15 code-verification successes. A qwen3 14B baseline
+succeeds on 0/40 and leaves 13 tasks "done" with zero file changes; an audit guard
+(`--require-write`) makes that silent class an explicit failure in DeepSeek runs.
+The central finding is that task validity, budget policy, and answer formatting can
+move the headline number by more than the model difference. We release per-run data,
+per-task stability labels, and a validity rubric.
+
+## 1. Introduction
+
+Coding-agent evaluations usually collapse model capability, harness behavior, task
+validity, verifier validity, budget, and variance into one number. The collapse is
+convenient but misleading. A code change can be semantically correct while the task
+check fails; a task can be impossible under its own budget; and the same task can
+flip between runs. For an "auditable" harness the problem is sharper: the claim is
+not only that a change occurred, but that the process can be reconstructed.
+
+This report asks four questions:
+
+- **RQ1.** How many failures are task/verifier failures rather than code failures?
+- **RQ2.** How stable are task-level outcomes across repeated runs?
+- **RQ3.** Does a write guard convert silent failures into explicit failures?
+- **RQ4.** Can an audit bundle reconstruct the failure without trusting the model?
+
+We study a 40-task code-modification benchmark over ten repositories, using an
+audit-first harness that records a hash-chained JSONL journal, task verification,
+workspace snapshots, and an optional evidence bundle.
+
+## 2. Related work
+
+Code-generation benchmarks such as HumanEval and MBPP evaluate isolated functions;
+repository-level benchmarks such as SWE-bench evaluate issue resolution in real
+repositories. Agent benchmarks such as AgentBench and WebArena evaluate multi-step
+tool use. These lines of work increasingly report pass@k or resolve rates, but the
+unit of evaluation is usually the task result, not the validity of the task/check
+pair or the stability of a single harness run.
+
+Our work is complementary: we do not propose a new model or a new benchmark. We
+audit an existing 40-task suite and report the evaluation artifacts that are usually
+left out: task/check conflicts, budget-induced false negatives, answer-only failures,
+and per-task flip rates.
+
+## 3. Benchmark and harness
+
+### 3.1 Tasks and repositories
+
+The suite contains ten repositories:
+
+```text
+ripgrep, serde, flask, requests, axios,
+express, jq, json-c, cJSON, click
+```
+
+Each repository contributes four modification tasks. A task asks for a small
+function at the end of a named file, with an exact signature and START/END markers.
+A task-specific Python checker extracts the marked block, compiles/executes it with
+the repository's language runtime, and asserts behavior. Prompts request a final
+answer of at least 80 characters; the expected answer name and behavioral
+constraints are part of the task metadata.
+
+### 3.2 Harness
+
+The harness runs one task per process, records a hash-chained JSONL journal for every
+model/tool step, and verifies the chain after the run. It can require a successful
+write (`--require-write`), which prevents a turn from ending "successfully" after no
+file was changed. Final runs also record a structured answer, changed-file snapshot,
+and an evidence bundle containing the journal, diff, verification output, task hash,
+binary hash, and checksums.
+
+### 3.3 Failure labels
+
+For each task-level record we compute:
+
+```text
+success        status == success
+taskVerify=0   the task checker passed
+silent         reason == done and changed == 0
+answer_only    status != success and taskVerify == 0
+budget         reason in {step_budget, budget}
+code_fail      status != success and taskVerify != 0
+```
+
+These labels are deliberately orthogonal. A budget failure can have taskVerify=0;
+an answer-only failure has correct code but a non-conforming final answer.
+
+## 4. Method
+
+### 4.1 Data collection
+
+We inventory six datasets containing 240 task-level runs:
+
+| dataset | n | success | taskVerify | changed | silent | answer-only | budget |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| qwen-r2-40 | 40 | 0 | 0 | 12 | 13 | 0 | 2 |
+| deepseek-r2b-40 | 40 | 23 | 29 | 38 | 0 | 6 | 6 |
+| deepseek-final40-38 | 40 | 33 | 35 | 39 | 0 | 2 | 4 |
+| deepseek-final-full-38 | 40 | 38 | 39 | 40 | 0 | 1 | 1 |
+| deepseek-final-full2-37 | 40 | 37 | 40 | 40 | 0 | 3 | 2 |
+| deepseek-final-full3-40 | 40 | 40 | 40 | 40 | 0 | 0 | 0 |
+
+### 4.2 Validity rubric
+
+We label each task on six dimensions:
+
+- **V1 spec–check consistency**: prompt and checker assert the same behavior.
+- **V2 answer visibility**: answer requirements are visible or separately reported.
+- **V3 environment reproducibility**: required runtime/compiler is known and stable.
+- **V4 budget sufficiency**: the task can be completed under its budget.
+- **V5 workspace hygiene**: extra files are specified and detected.
+- **V6 stability**: repeated runs agree.
+
+A rule-based triage of the 40 tasks yields:
+
+```text
+valid:             34
+valid_with_caveat:  0
+unstable:           5
+invalid:            1
+```
+
+`click-m01` is invalid: the prompt says an empty string returns `""`, while the
+checker asserts `''`. The five flipped tasks are labelled unstable. The triage is
+not a full human review; V1–V3 are static checks, V4–V5 use observed failures, and
+V6 uses three final runs.
+
+### 4.3 Repeats
+
+We repeat the five flipped tasks with the frozen 0.4.0 binary and final task set.
+Two tasks (express-m04, requests-m01) are repeated five times; the others three
+times. All runs use the same provider and task-level budgets.
+
+## 5. Results
+
+### 5.1 Run-to-run variance
+
+Three complete runs produce 38, 37, and 40 successes. The per-task stability table:
+
+| stability | tasks |
+|---|---:|
+| stable pass | 35 |
+| stable fail | 0 |
+| flipped | 5 |
+
+Flipped tasks:
+
+```text
+express-m04-ParseTrustProxy       [F, T, T]
+requests-m01-unquote_filename     [T, F, T]
+ripgrep-m01-parse_binary_size    [T, F, T]
+serde-m02-json_escape            [T, F, T]
+serde-m04-common_char_prefix     [F, T, T]
+```
+
+### 5.2 Repeating flipped tasks
+
+| task | success | taskVerify |
+|---|---:|---:|
+| express-m04 | 3/5 | 3/5 |
+| requests-m01 | 3/5 | 3/5 |
+| ripgrep-m01 | 3/3 | 3/3 |
+| serde-m02 | 1/3 | 3/3 |
+| serde-m04 | 3/3 | 3/3 |
+| total | 13/19 | 15/19 |
+
+`serde-m02` fails twice on budget while its checker passes all three times.
+`express-m04` and `requests-m01` each have two code-failure runs out of five.
+`ripgrep-m01` and `serde-m04` become stable after task-level budgets.
+
+### 5.3 Silent failure and the write guard
+
+qwen3 14B:
+
+- 0/40 strict success;
+- 12/40 changed;
+- 13/40 `done` with zero changes;
+- 28/40 total zero-change including errors.
+
+DeepSeek final runs:
+
+- 0 silent failures;
+- 40/40 changed in the final run;
+- `--require-write` returns a non-zero `write_required` outcome instead of a
+  silent success.
+
+The comparison is confounded by model and provider differences; it supports the
+guard's mechanism, not a model ranking.
+
+### 5.4 Task/verifier failures
+
+Examples:
+
+- click-m01: prompt/check empty-string conflict;
+- answer-only: code passes taskVerify but final answer lacks a required name/min
+  length;
+- budget: code passes taskVerify but the run ends on step/token budget;
+- extra files: code passes but a temporary directory remains in the workspace.
+
+These should be separate columns, not folded into code capability.
+
+## 6. Discussion
+
+### 6.1 What should be reported
+
+We recommend a minimum table:
+
+```text
+task validity | success | taskVerify | changed | silent | budget | answer-only
+```
+
+and a task-level stability table across at least three repeats. A single 40/40
+should not be described as "100% reliable".
+
+### 6.2 Implication for agent harnesses
+
+An audit-first harness makes two contributions visible:
+
+1. It turns silent no-write completion into an explicit failure.
+2. It provides the evidence needed to distinguish code, budget, answer, and
+   workspace failures.
+
+Neither contribution is captured by a bare success rate.
+
+### 6.3 Evaluation design is part of the result
+
+The 40-task suite moved from 0/40 to 40/40 across models and harness changes, but
+the repeated flipped tasks show that the last few points are not stable. A paper
+that reports only the best run would overstate reliability; a paper that reports
+only the mean would hide which tasks are unstable.
+
+## 7. Threats to validity
+
+- **Small sample**: 10 repositories, 40 tasks, one task author.
+- **Model/provider confound**: qwen vs DeepSeek is not a harness-only ablation.
+- **Task drift**: final runs changed task-level budgets and one task definition.
+- **Verifier environment**: Rust/C toolchains and `/proc` differ across sandboxes.
+- **No human study**: audit-bundle usability is not measured.
+- **Selection bias**: tasks are designed to be small and appendable.
+- **Rule-based validity triage**: only six tasks were manually deep-audited.
+
+## 8. Conclusion
+
+The headline of an agentic code benchmark is not a stable property of the model
+alone. On our suite, task validity, budget policy, answer checks, workspace hygiene,
+and run-to-run variance account for a meaningful part of the observed failures.
+Audit-first harnesses can make these failure modes explicit, but only if evaluation
+reports them separately. We release the run inventory, task table, validity rubric,
+and repeat results to make this kind of audit reproducible.
+
+## References
+
+- Chen et al. Evaluating Large Language Models Trained on Code. 2021.
+- Jimenez et al. SWE-bench: Can Language Models Resolve Real-World GitHub Issues? 2024.
+- Liu et al. AgentBench: Evaluating LLMs as Agents. 2023.
+- Zhou et al. WebArena: A Realistic Web Environment for Building Autonomous Agents. 2023.

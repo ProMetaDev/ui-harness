@@ -138,7 +138,9 @@ V4/V5 用最终 run 观察，V6 用三次最终 run。人工复核仍待补。
 - 最终三次 run 的任务级预算/任务定义有少量变化，不是完全同一配置；
 - qwen 与 DeepSeek 的差异混入模型能力，不能单独归因于 harness；
 - 任务是我们设计的，存在选择偏差；
-- 没有外部开发者参与人类评估。
+- 没有外部开发者参与人类评估；
+- 10 个稳定任务的 3 次重复因 provider `fetch failed` 中止，未计入结果
+  （见 `research/data/stable-repeat-attempt.md`）。
 
 ## 可复现
 
