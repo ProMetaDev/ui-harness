@@ -1,0 +1,332 @@
+{
+  "schema": 1,
+  "binary": {
+    "path": "/home/fairy/ui-release040-target/release/ui",
+    "sha256": "dc32e22a520f8adfd8baae65a2cfe8efa4cedf7aeceec4fc3e92d45c8bf81faf"
+  },
+  "tasks": [
+    {
+      "id": "ripgrep-m01-parse_binary_size",
+      "repo": "ripgrep",
+      "prompt_sha256": "726069de943391b7acceb106b924477fe7419645efc8d68e9bbbd9ada7d10101",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/ripgrep-m01-parse_binary_size.py",
+      "check_sha256": "09ad6089153f9857e2e9a5f2b687e7ea9ed52110536d52976fb6e7ec1a62a2e9"
+    },
+    {
+      "id": "ripgrep-m02-simple_glob_match",
+      "repo": "ripgrep",
+      "prompt_sha256": "b63e20cb6ef489a79c94804453695381116602f8824a778244228eaa3d554d28",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/ripgrep-m02-simple_glob_match.py",
+      "check_sha256": "48c9d5db4f91708f875f5eb2d139c768119cf4eb967676defa61cddf9b1f5b36"
+    },
+    {
+      "id": "ripgrep-m03-escape_literal",
+      "repo": "ripgrep",
+      "prompt_sha256": "2ed4d90e71daf848a6931554c5cf68d60a9058b4db4692d06be504f71af81365",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/ripgrep-m03-escape_literal.py",
+      "check_sha256": "5f97fe3763f1ba0903bac698769df2ce1501a37dcb0433f9f38e48c4a83c43b0"
+    },
+    {
+      "id": "ripgrep-m04-format_kib",
+      "repo": "ripgrep",
+      "prompt_sha256": "4a7abca8644bf514b6597f3d48758e4243373c1a5190a255fb99433628fb7edc",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/ripgrep-m04-format_kib.py",
+      "check_sha256": "c95f3bab591ca64a5fe5693a8b2c4a41f2bc51a2d4d2b58c52921a7eed180837"
+    },
+    {
+      "id": "serde-m01-utf8_prefix",
+      "repo": "serde",
+      "prompt_sha256": "39349b98164d3e66e84dc6982f8e66829394bf6b81c43b576c3b3ac4eb06d2d8",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/serde-m01-utf8_prefix.py",
+      "check_sha256": "0f618e026ce263fdd9b34c1ce5e977237a2b003ba0d470ff99a2faeeb3d033d0"
+    },
+    {
+      "id": "serde-m02-json_escape",
+      "repo": "serde",
+      "prompt_sha256": "49fe582cf6eb9a1d01a05b0bd71eee2e2ebcee6060f8118613c7ec51a29505d7",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/serde-m02-json_escape.py",
+      "check_sha256": "11ca1df7834cabba446f18e6fff7e5fd31b467b7d8ff7e69e15f03320e4d2476"
+    },
+    {
+      "id": "serde-m03-parse_decimal_u64",
+      "repo": "serde",
+      "prompt_sha256": "6962638399596f07fb2f4dab9c9829622885dd7d1d17e011a4a91e4063da7fff",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/serde-m03-parse_decimal_u64.py",
+      "check_sha256": "2d694ae2ce3695d5c6d8dc15c631d4526681f9394c496c27df4a0d6fc49199c1"
+    },
+    {
+      "id": "serde-m04-common_char_prefix",
+      "repo": "serde",
+      "prompt_sha256": "5588b721faeda0fda7b7e4b8786147693dc70a9606f311435deea3878343d3ac",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/serde-m04-common_char_prefix.py",
+      "check_sha256": "8a51d5048286f40fbafaab2ba47f68897bde923317c49733735248a48465e15b"
+    },
+    {
+      "id": "flask-m01-parse_qvalue",
+      "repo": "flask",
+      "prompt_sha256": "5aca10ce62da297a924df15736414c13f1a17768ec0eb2473434af0ac2577a98",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/flask-m01-parse_qvalue.py",
+      "check_sha256": "27152ec79fd8c1e6a8fc6a7123c4cd5eba0d56e6e3ffd5cfaf0777f6a15e41ca"
+    },
+    {
+      "id": "flask-m02-quote_header_value",
+      "repo": "flask",
+      "prompt_sha256": "53da8890df45c74fd8f2052643291aa093438512633ad7fd8d34c5cf09ab880a",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/flask-m02-quote_header_value.py",
+      "check_sha256": "4d265a8acb89abd19f2a6806c66006185a6bb005c35ca348e3c6a156b6a2fe91"
+    },
+    {
+      "id": "flask-m03-constant_time_equal",
+      "repo": "flask",
+      "prompt_sha256": "585798e0c1158a0437f79e8c0e2ecc70e269624be34b053d28ede90d175f9fbc",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/flask-m03-constant_time_equal.py",
+      "check_sha256": "f57abe73503a6c3119240aae59218dd639326c856025015f3f40c4917e9153bc"
+    },
+    {
+      "id": "flask-m04-normalize_endpoint",
+      "repo": "flask",
+      "prompt_sha256": "fd88cedd1b37da17d436a0a4ddb0cbd5ad9749cba2b5b6f44269d596c00e7380",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/flask-m04-normalize_endpoint.py",
+      "check_sha256": "95a9e0f83cd7290d1503f82fc301e59f3380fec22052a79777c45c8e1a024169"
+    },
+    {
+      "id": "requests-m01-unquote_header_filename",
+      "repo": "requests",
+      "prompt_sha256": "5fb920b0d9600b2136dca4b700533f912567ca9254e3359ec84a52b2e5b1d7dc",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/requests-m01-unquote_header_filename.py",
+      "check_sha256": "b9e050ccfc1542c7ee38ffc577fa119a039bed7b9fa9767d44235cc5b696e87d"
+    },
+    {
+      "id": "requests-m02-auth_origin",
+      "repo": "requests",
+      "prompt_sha256": "45b997a8de754cef8490261dd280ba94c2a911f5293c97fad24005b555b0283c",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/requests-m02-auth_origin.py",
+      "check_sha256": "0f86939448c3c2eb76c4d064a4b0839b084efc3b85368471668fe24a12ffe632"
+    },
+    {
+      "id": "requests-m03-redirect_seen",
+      "repo": "requests",
+      "prompt_sha256": "5854ee1f9525220811fa9e6f9d248a8197ba98b4c2d52a7df4bfb17ce6edec5d",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/requests-m03-redirect_seen.py",
+      "check_sha256": "b7e5bc050be1eb93d946a93ee8f21908f5aecc934f0ac0feb11140b6e079e919"
+    },
+    {
+      "id": "requests-m04-last_header_value",
+      "repo": "requests",
+      "prompt_sha256": "78f4a5b4077a677cccb924202d45f865d5ee22b2a84a68a6ccb5989b3bda9af6",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/requests-m04-last_header_value.py",
+      "check_sha256": "9aab4804fa2414502e2426c0489ca26c1c42eb9c415bfa01323c36bb89fced30"
+    },
+    {
+      "id": "axios-m01-JoinUrlPath",
+      "repo": "axios",
+      "prompt_sha256": "422952187e4f59fb4d93c1f17c177a3fd089b1ffa1b4d81efbdb2a0e9a54a279",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/axios-m01-JoinUrlPath.py",
+      "check_sha256": "7045f33e10e07d34e077fbda22a22e0a050c0934f6121dadc43cab6eae238878"
+    },
+    {
+      "id": "axios-m02-ParseRetryAfter",
+      "repo": "axios",
+      "prompt_sha256": "15a0698dbb3d5f69ca5b88c73d6ee0a214e0935df60c60925ce55e396cfc2f8f",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/axios-m02-ParseRetryAfter.py",
+      "check_sha256": "96b7a12d9c3c019a18ea671619f16d05b137876f0f24cc8d0c2d9e949efb5d45"
+    },
+    {
+      "id": "axios-m03-NormalizeHeaderName",
+      "repo": "axios",
+      "prompt_sha256": "669c4369c66ce7cd3e6adadfccb51390556699b8a698f2f9cc64d41cfcc80d49",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/axios-m03-NormalizeHeaderName.py",
+      "check_sha256": "192016917e5e7017f515f207edc053f7943a00b375756e5b7094bc5eb37b6db2"
+    },
+    {
+      "id": "axios-m04-ScalarEqual",
+      "repo": "axios",
+      "prompt_sha256": "a28b54570b7c62290ff5d5b7dfd40573db2d662526f2663930178116cfc4f7db",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/axios-m04-ScalarEqual.py",
+      "check_sha256": "e21e13118053b5892eb67d4543e00f275f121e2cab44646dde95660bf767a0cf"
+    },
+    {
+      "id": "express-m01-ParseSingleRange",
+      "repo": "express",
+      "prompt_sha256": "5764222b4260ebb49d851c9d5c02ad6359a376a594f1c9c7c5a063113ba67f51",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/express-m01-ParseSingleRange.py",
+      "check_sha256": "6382c9ec38c130db58723427d1f012307363d9bb4bc8745da1a3201e8e5e298f"
+    },
+    {
+      "id": "express-m02-EscapeRegex",
+      "repo": "express",
+      "prompt_sha256": "09a9993897f2c9300d850ffd74520fdde9b355c9bf958a80263d7cc9497ba30d",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/express-m02-EscapeRegex.py",
+      "check_sha256": "1e82dace05f1d35f8874a1c6d9421ed8df1b6415ac125b05645b9ddba6360ccf"
+    },
+    {
+      "id": "express-m03-NormalizeContentType",
+      "repo": "express",
+      "prompt_sha256": "f397f37d6a3332d6fedd6fa9fb9fd5ca13b085dc6a075872d0b3b1e255b973ec",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/express-m03-NormalizeContentType.py",
+      "check_sha256": "590aed907a241d05b7f4ce1ce828c65f8d471e743d9aa6f710310d2c288352cc"
+    },
+    {
+      "id": "express-m04-ParseTrustProxy",
+      "repo": "express",
+      "prompt_sha256": "36fc427536ce94ba8b1d64f92ba10bd9d42fe977feb9ccd1b71a6496c06fad6e",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/express-m04-ParseTrustProxy.py",
+      "check_sha256": "e883e9479de6e855a5886ceb31a2ec82a02e92aa37a8afb3ee5e79fca74e4160"
+    },
+    {
+      "id": "jq-m01-parse_i64_decimal",
+      "repo": "jq",
+      "prompt_sha256": "15c952432be5b329d71cf961f26491d5093f7b5d3d36af3ed4c79dc94fb872fc",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/jq-m01-parse_i64_decimal.py",
+      "check_sha256": "3ca495a54363afc4388a6a54a74dc5c3db7f874186866431c0492909d8d10cfa"
+    },
+    {
+      "id": "jq-m02-glob_match",
+      "repo": "jq",
+      "prompt_sha256": "7222ab65106d61e822d3510dacb8029a3166f49f2e5db1bbaaf36620b933406c",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/jq-m02-glob_match.py",
+      "check_sha256": "d04cfb1db86341bfc8ffe17b83c084c79855ceb0d7f5e44bb53cb1d4de5e6911"
+    },
+    {
+      "id": "jq-m03-utf8_valid",
+      "repo": "jq",
+      "prompt_sha256": "0454c0eccbd02e29decfd97c8cbfdb5b1ecc9ec161c4d983a0e04b21dd2f53cf",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/jq-m03-utf8_valid.py",
+      "check_sha256": "a59c6913edf557e9069b545737116901b31d4279b037def1b27685de8b8ce645"
+    },
+    {
+      "id": "jq-m04-json_pointer_unescape",
+      "repo": "jq",
+      "prompt_sha256": "3fc7fe4213d898d0937686cdd82557229cb5b9c1a07f386ce540c5018e75a658",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/jq-m04-json_pointer_unescape.py",
+      "check_sha256": "dbb88116073336b55d8e0203eaf1d10b01cad801020812d982822c6135f542b6"
+    },
+    {
+      "id": "json-c-m01-json_escape_into",
+      "repo": "json-c",
+      "prompt_sha256": "6063131a155eac1c8784934a4611c67abe64fe376502b6e9f1483cfa2dee54eb",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/json-c-m01-json_escape_into.py",
+      "check_sha256": "aa237c67f0363e8bf2dbb419a3dbc425cd58a8106e4b4c1acf0cbec1a0f6b623"
+    },
+    {
+      "id": "json-c-m02-pointer_unescape",
+      "repo": "json-c",
+      "prompt_sha256": "4de2a08547fc47835950c86f6df874edd71899d3e96d57af6ad3f6cd40b3c30b",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/json-c-m02-pointer_unescape.py",
+      "check_sha256": "2223e0c8fce479dcdc7dc7301f51f6d0329fa4d9184ac759175814ad028fbefe"
+    },
+    {
+      "id": "json-c-m03-parse_i64_decimal",
+      "repo": "json-c",
+      "prompt_sha256": "08c65218fba4e4d14f4e3640e94ff727d0109cd598fe20c592f0cc9252a2f968",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/json-c-m03-parse_i64_decimal.py",
+      "check_sha256": "0edcecad360ba76ea55f71730a59032a672ffe777948a116b8d14a600d50d008"
+    },
+    {
+      "id": "json-c-m04-ascii_case_equal",
+      "repo": "json-c",
+      "prompt_sha256": "39897262ca5a7baa5957477fe0e9b0eecd9fa1e4a8d60d0ce0dbbe6e9768eae3",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/json-c-m04-ascii_case_equal.py",
+      "check_sha256": "6e8bb7a5323a3d1f1c8e0a0cac98d9e41a5117b5788f241fd5d2052f794f6164"
+    },
+    {
+      "id": "cJSON-m01-json_number_valid",
+      "repo": "cJSON",
+      "prompt_sha256": "bdb467334ad1627d4d19d838a447c3d0547d94d9f4f0705876f4138e6f5e40a5",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/cJSON-m01-json_number_valid.py",
+      "check_sha256": "d943971b05ffc3c1c4f045e1308f889523f3ba6025070400bd96ff471385733b"
+    },
+    {
+      "id": "cJSON-m02-utf8_valid",
+      "repo": "cJSON",
+      "prompt_sha256": "5233b3dc1d1be4363f71946ab27ecfc8f553c7c623985a9ef623c08efb30332b",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/cJSON-m02-utf8_valid.py",
+      "check_sha256": "06e80c6949e012eb50723cec645be7e69f9fbfefda5d19f408ae704786753844"
+    },
+    {
+      "id": "cJSON-m03-pointer_unescape",
+      "repo": "cJSON",
+      "prompt_sha256": "8513ec99e7ca791e0ca1d835e44da8b636e23a38707b740da4f73a4cf80c775c",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/cJSON-m03-pointer_unescape.py",
+      "check_sha256": "1a092c8a708e197ef415c82e22bd7e77c1dd5a4a4bb2fdecffea5c374ae4b73d"
+    },
+    {
+      "id": "cJSON-m04-ascii_case_equal",
+      "repo": "cJSON",
+      "prompt_sha256": "8f82491ab4df51e5c4943119e92cbc31ebced99f8f8f6954ed6ad809be1694b2",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/cJSON-m04-ascii_case_equal.py",
+      "check_sha256": "210030fe2409b91b987e4605db1301f9fb5c94c71ea80d15cf7370efe4e78d22"
+    },
+    {
+      "id": "click-m01-shell_quote",
+      "repo": "click",
+      "prompt_sha256": "d29b368bce312d4950267466c212a066a0f85bf08a05f1b28518a06de61ef85e",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/click-m01-shell_quote.py",
+      "check_sha256": "88dffa34f54eca527a59e2861adfa0ced91b7592e74053e7e91984166dcbc182"
+    },
+    {
+      "id": "click-m02-wrap_plain",
+      "repo": "click",
+      "prompt_sha256": "482bf1ed5828a4d914137c9ca3ad3772af2fdcffdb0a0bdf03253a33be91f4d6",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/click-m02-wrap_plain.py",
+      "check_sha256": "49c5637888c9c13e46038dad88118a019dc254e2e27861d4014814be3def8111"
+    },
+    {
+      "id": "click-m03-parse_bounded_int",
+      "repo": "click",
+      "prompt_sha256": "d456f06dfe4e926af82c29dbe39cdf4dfe54d3e006a862220c9f468ceaa32c8b",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/click-m03-parse_bounded_int.py",
+      "check_sha256": "e105dc46498bb5a227690b9b460668aac089229d11de93c868fa9069b94a1cb8"
+    },
+    {
+      "id": "click-m04-split_long_option",
+      "repo": "click",
+      "prompt_sha256": "4ce025a3fe8394c0ed271c1e6e53f43d136e47186aee0c93a4195e30967cdb07",
+      "check": "/home/fairy/ui-bench/0.3.0-16ac9c0/checks/click-m04-split_long_option.py",
+      "check_sha256": "7fd7578959383fa1d0e56d1a8357dd3ddeae4d6e5ae904642cc8353ee21c1e54"
+    }
+  ],
+  "repos": [
+    {
+      "name": "ripgrep",
+      "commit": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f"
+    },
+    {
+      "name": "serde",
+      "commit": "5be4690236e16d8a16d80f76703e59091ac3be2e"
+    },
+    {
+      "name": "flask",
+      "commit": "49943b5a94413a530761350f04e896f76e8d620e"
+    },
+    {
+      "name": "requests",
+      "commit": "3c7baaa05ab4aa49cc819ce3a819d260de19c157"
+    },
+    {
+      "name": "axios",
+      "commit": "71c87d506567e2fe37ba9f6fae6a4fc9411583d0"
+    },
+    {
+      "name": "express",
+      "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6"
+    },
+    {
+      "name": "jq",
+      "commit": "5c001b18d7237cce1fdba63608732163f978dd23"
+    },
+    {
+      "name": "json-c",
+      "commit": "890efe91ae8862b29385823a94e2ca1217ee461d"
+    },
+    {
+      "name": "cJSON",
+      "commit": "6d9f2443ab071f86e5d9b43025a40929ec41c46c"
+    },
+    {
+      "name": "click",
+      "commit": "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+    }
+  ],
+  "source": "/mnt/x/dsh_ws/harness-v2/out/bench/rc-0.3.1-edit-recovery-r2-modify"
+}

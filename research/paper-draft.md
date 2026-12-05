@@ -127,8 +127,25 @@ Flipped tasks:
 - serde-m02
 - serde-m04
 
+We repeated these five tasks three times with the frozen 0.4.0 binary and
+`tasks-final`:
+
+| task | success | taskVerify |
+|---|---:|---:|
+| express-m04 | 2/3 | 2/3 |
+| requests-m01 | 2/3 | 2/3 |
+| ripgrep-m01 | 3/3 | 3/3 |
+| serde-m02 | 1/3 | 3/3 |
+| serde-m04 | 3/3 | 3/3 |
+| total | 11/15 | 13/15 |
+
+`serde-m02` has two budget failures while its code check passes all three times.
+`express-m04` and `requests-m01` have one code-failure run each.
+`ripgrep-m01` and `serde-m04` become stable after task-level budgets.
+
 Implication: a single run's 40/40 should not be reported as a stable 100%;
-report per-task stability or repeated runs.
+report per-task stability or repeated runs. Budget failures must be separated
+from code failures.
 
 ## 5. Threats to validity
 

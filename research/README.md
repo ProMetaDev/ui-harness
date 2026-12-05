@@ -76,6 +76,22 @@ serde-m02-json_escape            [T, F, T]
 serde-m04-common_char_prefix     [F, T, T]
 ```
 
+### 翻转任务重复 3 次
+
+固定 0.4.0 + `tasks-final`，共 15 次：
+
+| task | success | taskVerify |
+|---|---:|---:|
+| express-m04 | 2/3 | 2/3 |
+| requests-m01 | 2/3 | 2/3 |
+| ripgrep-m01 | 3/3 | 3/3 |
+| serde-m02 | 1/3 | 3/3 |
+| serde-m04 | 3/3 | 3/3 |
+| **total** | **11/15** | **13/15** |
+
+serde-m02 的 2 次失败是 budget，不是代码检查失败。  
+详细结果：`research/data/repeats_summary.md`。
+
 ### 已知任务/验证问题
 
 - `click-m01-shell_quote`：prompt 说空串返回 `""`，check 要求 `''` —— **规格冲突**。
@@ -112,6 +128,9 @@ python3 tools/research/inventory_runs.py
 python3 tools/research/analyze_runs.py
 python3 tools/research/task_table.py
 python3 tools/research/task_validity.py
+# requires provider/key and repos under out/bench-repos:
+python3 tools/research/repeat_flips.py
+python3 tools/research/freeze_manifest.py
 ```
 
 ## 论文/报告目标

@@ -1,0 +1,10 @@
+task,v1_spec_check,v2_answer_visible,v3_env,v4_budget,v5_workspace,v6_stability,label,evidence
+click-m01-shell_quote,fail,concern,pass,pass,pass,unstable,invalid,"prompt says empty -> \"\"; check asserts ''"
+serde-m01-utf8_prefix,pass,pass,concern,concern,pass,not_audited,valid_with_caveat,"model added cfg(feature); check compiles without feature; 340k needed"
+express-m04-ParseTrustProxy,pass,pass,pass,pass,pass,unstable,valid,"code failed on '-1' in some runs; final run passes"
+requests-m01-unquote_header_filename,pass,pass,pass,pass,pass,unstable,valid,"first run failed; final run passes; code import error in failure"
+ripgrep-m01-parse_binary_size,pass,pass,pass,pass,concern,unstable,valid,"extra-file/no_extra_changes in one run; final run passes"
+serde-m02-json_escape,pass,pass,pass,concern,pass,unstable,valid_with_caveat,"token budget 300k->340k; code taskVerify passes before budget"
+serde-m04-common_char_prefix,pass,pass,pass,concern,pass,unstable,valid_with_caveat,"step budget; task-level max_steps=32/max_tokens=220k"
+json-c-m01-json_escape_into,pass,pass,pass,pass,concern,not_audited,valid_with_caveat,"left .tmp_ui_rc_verify; code passes"
+click-m03-parse_bounded_int,pass,pass,pass,pass,pass,not_audited,valid,"write_required in one run; code failed"
