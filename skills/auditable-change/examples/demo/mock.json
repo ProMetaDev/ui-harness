@@ -1,0 +1,33 @@
+{
+  "model": "scripted-demo",
+  "steps": [
+    {
+      "content": "Read the current implementation.",
+      "toolCalls": [
+        { "name": "fs_read", "args": { "path": "greet.js" } }
+      ]
+    },
+    {
+      "content": "Empty names should fall back to there.",
+      "toolCalls": [
+        {
+          "name": "fs_edit",
+          "args": {
+            "path": "greet.js",
+            "old": "return `hi ${name}`;",
+            "new": "return `hi ${name || 'there'}`;"
+          }
+        }
+      ]
+    },
+    {
+      "content": "Read back to confirm the change.",
+      "toolCalls": [
+        { "name": "fs_read", "args": { "path": "greet.js" } }
+      ]
+    },
+    {
+      "content": "Changed only the return expression in greet.js."
+    }
+  ]
+}
