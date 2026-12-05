@@ -13,7 +13,9 @@ specification/check mismatch, environment and budget constraints, and run-to-run
 variance. Across three complete runs of the same final configuration we observe
 38/40, 37/40, and 40/40 strict successes. Thirty-five tasks pass in all three runs,
 none fail in all three, and five flip. Repeating the five flipped tasks 19 times
-yields 13 strict successes and 15 code-verification successes. A qwen3 14B baseline
+yields 13 strict successes and 15 code-verification successes; repeating ten
+stable tasks 30 times yields 26 strict successes but 30/30 code-verification
+successes. Across 49 repeats: 39/49 strict, 45/49 taskVerify. A qwen3 14B baseline
 succeeds on 0/40 and leaves 13 tasks "done" with zero file changes; an audit guard
 (`--require-write`) makes that silent class an explicit failure in DeepSeek runs.
 The central finding is that task validity, budget policy, and answer formatting can
@@ -135,7 +137,9 @@ invalid:            1
 `click-m01` is invalid: the prompt says an empty string returns `""`, while the
 checker asserts `''`. The five flipped tasks are labelled unstable. The triage is
 not a full human review; V1–V3 are static checks, V4–V5 use observed failures, and
-V6 uses three final runs.
+V6 uses three final runs. A separate automated V1 structural check found that all
+40 tasks contain their checker's START/END/SIGNATURE constants in the prompt
+(40/40, zero missing); this does not prove semantic equivalence.
 
 ### 4.3 Repeats
 
@@ -180,7 +184,34 @@ serde-m04-common_char_prefix     [F, T, T]
 `express-m04` and `requests-m01` each have two code-failure runs out of five.
 `ripgrep-m01` and `serde-m04` become stable after task-level budgets.
 
-### 5.3 Silent failure and the write guard
+### 5.3 Stable-task repeats
+
+We also repeat ten tasks that passed in all three final runs, three times each:
+
+| task | success | taskVerify |
+|---|---:|---:|
+| axios-m01 | 3/3 | 3/3 |
+| cJSON-m01 | 3/3 | 3/3 |
+| click-m02 | 3/3 | 3/3 |
+| express-m01 | 3/3 | 3/3 |
+| flask-m01 | 3/3 | 3/3 |
+| jq-m02 | 2/3 | 3/3 |
+| json-c-m02 | 3/3 | 3/3 |
+| requests-m02 | 2/3 | 3/3 |
+| ripgrep-m02 | 1/3 | 3/3 |
+| serde-m03 | 3/3 | 3/3 |
+| total | 26/30 | 30/30 |
+
+All 30 runs pass the code checker; four are strict failures on `step_budget`.
+This is the cleanest demonstration that status and taskVerify measure different
+things: budget policy alone turns a 30/30 code-correct set into 26/30 strict
+success. Combined with the flipped-task repeats, the repeat study contains
+49 runs with 39 strict successes and 45 taskVerify passes.
+
+`ripgrep-m02` is the worst case: 1/3 success, 3/3 taskVerify, two budget failures,
+and one run with `changed=3` (extra files).
+
+### 5.4 Silent failure and the write guard
 
 qwen3 14B:
 
@@ -199,7 +230,7 @@ DeepSeek final runs:
 The comparison is confounded by model and provider differences; it supports the
 guard's mechanism, not a model ranking.
 
-### 5.4 Task/verifier failures
+### 5.5 Task/verifier failures
 
 Examples:
 

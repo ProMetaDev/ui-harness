@@ -93,6 +93,29 @@ serde-m02 的 2 次失败是 budget，不是代码检查失败。
 express/requests 各有 2/5 次真实代码失败。  
 详细结果：`research/data/repeats_summary.md`、`repeats_extra.csv`。
 
+### 10 个稳定任务 × 3 次
+
+固定 0.4.0 + `tasks-final`：
+
+```text
+status:     26/30
+taskVerify: 30/30
+```
+
+4 次失败全是 `step_budget`，**没有一次代码失败**。
+
+`jq-m02`、`requests-m02`、`ripgrep-m02` 在重复中出现预算失败；
+其中 `ripgrep-m02` 只有 1/3 success，但 3/3 taskVerify。
+
+详细结果：`research/data/stable_repeats_summary.md`、`stable_repeats.csv`。
+
+合计重复研究（19 + 30 = 49 runs）：
+
+```text
+status:     39/49
+taskVerify: 45/49
+```
+
 ### 40 条任务 validity triage
 
 `research/data/task_validity_full.csv`：
@@ -110,6 +133,16 @@ invalid:            1
 
 这是规则化 triage，不是完整人工评审；V1/V2/V3 为静态检查，
 V4/V5 用最终 run 观察，V6 用三次最终 run。人工复核仍待补。
+
+自动化 V1 结构检查（`spec_checks.csv`）：
+
+```text
+40/40 任务的 START/END/SIGNATURE 常量都出现在 prompt 里
+0 个缺失
+```
+
+这只证明“签名/标记被写进 prompt”，不证明语义完全一致；
+`click-m01` 的空串含义冲突仍需人工识别。
 
 ### 已知任务/验证问题
 
