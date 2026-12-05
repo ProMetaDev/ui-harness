@@ -1,0 +1,62 @@
+{
+  "qwen-r2-40": {
+    "directory": "/mnt/x/dsh_ws/harness-v2/out/bench/rc-0.3.1-edit-recovery-r2-modify",
+    "tasks": 40,
+    "models": [
+      "qwen3:14b-q4_K_M Windows Ollama GPU via WSL-only relay"
+    ],
+    "ui_versions": [
+      "ui 0.3.1 (commit 0d5d74a, built 2026-12-01)"
+    ]
+  },
+  "deepseek-r2b-40": {
+    "directory": "/mnt/x/dsh_ws/harness-v2/out/bench/deepseek-r2b",
+    "tasks": 40,
+    "models": [
+      "UI_MODEL_CMD（未注明模型；请用 --model-label 补充）"
+    ],
+    "ui_versions": [
+      "ui 0.3.1 (commit unknown, built 2026-12-02)"
+    ]
+  },
+  "deepseek-final40-38": {
+    "directory": "/mnt/x/dsh_ws/harness-v2/out/bench/deepseek-final40",
+    "tasks": 40,
+    "models": [
+      "UI_MODEL_CMD（未注明模型；请用 --model-label 补充）"
+    ],
+    "ui_versions": [
+      "ui 0.3.1 (commit unknown, built 2026-12-03)"
+    ]
+  },
+  "deepseek-final-full-38": {
+    "directory": "/mnt/x/dsh_ws/harness-v2/out/bench/deepseek-final-full",
+    "tasks": 40,
+    "models": [
+      "UI_MODEL_CMD（未注明模型；请用 --model-label 补充）"
+    ],
+    "ui_versions": [
+      "ui 0.3.1 (commit unknown, built 2026-12-03)"
+    ]
+  },
+  "deepseek-final-full2-37": {
+    "directory": "/mnt/x/dsh_ws/harness-v2/out/bench/deepseek-final-full2",
+    "tasks": 40,
+    "models": [
+      "UI_MODEL_CMD（未注明模型；请用 --model-label 补充）"
+    ],
+    "ui_versions": [
+      "ui 0.3.1 (commit unknown, built 2026-12-03)"
+    ]
+  },
+  "deepseek-final-full3-40": {
+    "directory": "/mnt/x/dsh_ws/harness-v2/out/bench/deepseek-final-full3",
+    "tasks": 40,
+    "models": [
+      "UI_MODEL_CMD（未注明模型；请用 --model-label 补充）"
+    ],
+    "ui_versions": [
+      "ui 0.3.1 (commit unknown, built 2026-12-03)"
+    ]
+  }
+}

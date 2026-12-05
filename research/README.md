@@ -1,0 +1,127 @@
+# Auditing the Auditor
+
+## 研究问题
+
+Agentic code-modification benchmark 里的“失败”经常被当成模型能力问题。  
+我们检查另一个可能：**任务、验证器、预算和运行方差本身制造了多少失败？**
+
+### RQ1
+
+40 个 modify 任务里，有多少失败是任务/验证器问题，而不是代码实现问题？
+
+### RQ2
+
+同一个任务重复运行，task-level 结果翻转率是多少？总体成功率是否掩盖了任务级不稳定？
+
+### RQ3
+
+`--require-write` 把多少“静默完成但零修改”变成显式失败？
+
+### RQ4
+
+审计 bundle（journal/diff/verify/manifest）是否足以离线定位失败原因？
+
+## 数据
+
+`research/data/runs.csv`：240 条任务级 run，来自：
+
+| dataset | 用途 |
+|---|---|
+| `qwen-r2-40` | qwen3 14B 对照 |
+| `deepseek-r2b-40` | DeepSeek 早期 40 |
+| `deepseek-final40-38` | 最终任务集，单次 38 |
+| `deepseek-final-full-38` | 最终任务集，单次 38 |
+| `deepseek-final-full2-37` | 最终任务集，单次 37 |
+| `deepseek-final-full3-40` | 最终任务集，单次 40 |
+
+数据由 `tools/research/inventory_runs.py` 从已有 `report.json` / `progress.json`
+生成，不调用模型。
+
+`research/data/task_table.csv`：40 个任务在三次最终 run 中的结果与稳定性。
+
+`research/data/task_validity.csv`：任务/check 的静态元数据，包括编译器依赖、
+answer 检查、额外文件约束和已知规格冲突。
+
+## 初步结果
+
+### 总体
+
+| dataset | success | taskVerify | changed | silent | answer-only | budget |
+|---|---:|---:|---:|---:|---:|---:|
+| qwen-r2-40 | 0 | 0 | 12 | 13 | 0 | 2 |
+| deepseek-r2b-40 | 23 | 29 | 38 | 0 | 6 | 6 |
+| deepseek-final40-38 | 33 | 35 | 39 | 0 | 2 | 4 |
+| deepseek-final-full-38 | 38 | 39 | 40 | 0 | 1 | 1 |
+| deepseek-final-full2-37 | 37 | 40 | 40 | 0 | 3 | 2 |
+| deepseek-final-full3-40 | 40 | 40 | 40 | 0 | 0 | 0 |
+
+### 重复性
+
+三次最终 run（38/37/40）：
+
+```text
+40 tasks
+35 stable pass
+0 stable fail
+5 flipped
+```
+
+翻转任务：
+
+```text
+express-m04-ParseTrustProxy       [F, T, T]
+requests-m01-unquote_filename     [T, F, T]
+ripgrep-m01-parse_binary_size    [T, F, T]
+serde-m02-json_escape            [T, F, T]
+serde-m04-common_char_prefix     [F, T, T]
+```
+
+### 已知任务/验证问题
+
+- `click-m01-shell_quote`：prompt 说空串返回 `""`，check 要求 `''` —— **规格冲突**。
+- 多个任务有 `answer_contains` / `answer_min_chars` 的隐藏验收条件；
+  代码正确但回答格式失败，会被记为任务失败。
+- 预算任务（step/token）会把“代码正确”变成 failed；
+  按任务设限后才通过。
+- Rust 任务可能因 `cfg`/feature 门控或测试环境（`/proc`）产生环境性失败。
+
+## 方法
+
+1. 固定 repo commit、任务 prompt/check 指纹、二进制 SHA。
+2. 对每个 run 提取 status、taskVerify、reason、changed、tokens、calls、failed checks。
+3. 定义：
+   - `silent = reason=done && changed=0`
+   - `answer_only = status=failed && taskVerify=0`
+   - `budget = reason in {step_budget,budget}`
+   - `code_fail = status=failed && taskVerify!=0`
+4. 三次最终 run 计算 task-level 稳定性。
+5. 人工审计 40 条任务的 prompt/check 一致性（rubric 见 `task-validity-rubric.md`）。
+
+## 限制
+
+- 单模型、单 provider、10 个仓库、40 个任务；
+- 最终三次 run 的任务级预算/任务定义有少量变化，不是完全同一配置；
+- qwen 与 DeepSeek 的差异混入模型能力，不能单独归因于 harness；
+- 任务是我们设计的，存在选择偏差；
+- 没有外部开发者参与人类评估。
+
+## 可复现
+
+```bash
+python3 tools/research/inventory_runs.py
+python3 tools/research/analyze_runs.py
+python3 tools/research/task_table.py
+python3 tools/research/task_validity.py
+```
+
+## 论文/报告目标
+
+> 不是宣称“我们的模型更强”，而是证明：
+> **在 agentic code benchmark 里，任务有效性和审计约束必须和模型能力一起报告。**
+
+目标产出：
+
+- 一篇 4–6 页 workshop paper / 技术报告；
+- 一个 40 任务的 validity 标注表；
+- 一套可复现的 run 分析脚本；
+- 匿名化 audit bundle 示例。
