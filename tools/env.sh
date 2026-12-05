@@ -24,7 +24,9 @@ export UI_BUILD_DIR="${UI_BUILD_DIR:-$HOME/ui}"
 export UI_TARGET_DIR="${UI_TARGET_DIR:-$HOME/ui-target}"
 # 所有 cargo 调用统一落到这里：否则有的脚本用默认 target，产物会分裂成两份
 export CARGO_TARGET_DIR="$UI_TARGET_DIR"
-export UI_BIN="$UI_TARGET_DIR/release/ui"
+# 显式 UI_BIN 优先；否则跟随构建目录。否则外部 `UI_BIN=...` 会被静默覆盖，
+# soak 可能拿旧二进制跑一整晚（0.4.0 首次 soak 就踩过）。
+export UI_BIN="${UI_BIN:-$UI_TARGET_DIR/release/ui}"
 # 构建副本也读主仓库的 git 元数据：版本号才反映真实提交（副本里没有 .git）
 export UI_GIT_DIR="$UI_ROOT"
 
