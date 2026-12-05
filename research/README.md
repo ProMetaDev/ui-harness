@@ -78,19 +78,38 @@ serde-m04-common_char_prefix     [F, T, T]
 
 ### 翻转任务重复 3 次
 
-固定 0.4.0 + `tasks-final`，共 15 次：
+固定 0.4.0 + `tasks-final`；express/requests 追加到 5 次：
 
 | task | success | taskVerify |
 |---|---:|---:|
-| express-m04 | 2/3 | 2/3 |
-| requests-m01 | 2/3 | 2/3 |
+| express-m04 | 3/5 | 3/5 |
+| requests-m01 | 3/5 | 3/5 |
 | ripgrep-m01 | 3/3 | 3/3 |
 | serde-m02 | 1/3 | 3/3 |
 | serde-m04 | 3/3 | 3/3 |
-| **total** | **11/15** | **13/15** |
+| **total** | **13/19** | **15/19** |
 
 serde-m02 的 2 次失败是 budget，不是代码检查失败。  
-详细结果：`research/data/repeats_summary.md`。
+express/requests 各有 2/5 次真实代码失败。  
+详细结果：`research/data/repeats_summary.md`、`repeats_extra.csv`。
+
+### 40 条任务 validity triage
+
+`research/data/task_validity_full.csv`：
+
+```text
+valid:             34
+valid_with_caveat:  0
+unstable:           5
+invalid:            1
+```
+
+- `invalid`：`click-m01`，prompt 与 check 的空串定义冲突；
+- `unstable`：5 个翻转任务；
+- 其余 34 条在静态检查上未发现规格/环境/预算/清理问题。
+
+这是规则化 triage，不是完整人工评审；V1/V2/V3 为静态检查，
+V4/V5 用最终 run 观察，V6 用三次最终 run。人工复核仍待补。
 
 ### 已知任务/验证问题
 

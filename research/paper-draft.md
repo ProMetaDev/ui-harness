@@ -101,13 +101,26 @@ qwen3 and DeepSeek differ in tool-calling behavior.
 
 ### 4.2 Task/verifier failures
 
-- click-m01: prompt says empty string returns `""`; verification expects `''`.
+A rule-based V1–V6 triage of the 40 tasks yields:
+
+```text
+valid:             34
+valid_with_caveat:  0
+unstable:           5
+invalid:            1
+```
+
+- invalid: click-m01; prompt says empty string returns `""`, check expects `''`.
+- 5 unstable: the flipped tasks.
+- 34 valid under static V1–V3, observed V4/V5, and three-run V6.
+
 - answer-only failures: code passes taskVerify but the final answer lacks a
   required function name/min length; status still fails.
 - budget failures: code passes taskVerify but step/token budget ends the run.
 - extra-file failures: code passes but temporary files remain.
 
 These should not be counted as code capability without a separate column.
+The triage is rule-based; a full human audit of all 40 remains future work.
 
 ### 4.3 Run-to-run variance
 
@@ -132,15 +145,15 @@ We repeated these five tasks three times with the frozen 0.4.0 binary and
 
 | task | success | taskVerify |
 |---|---:|---:|
-| express-m04 | 2/3 | 2/3 |
-| requests-m01 | 2/3 | 2/3 |
+| express-m04 | 3/5 | 3/5 |
+| requests-m01 | 3/5 | 3/5 |
 | ripgrep-m01 | 3/3 | 3/3 |
 | serde-m02 | 1/3 | 3/3 |
 | serde-m04 | 3/3 | 3/3 |
-| total | 11/15 | 13/15 |
+| total | 13/19 | 15/19 |
 
 `serde-m02` has two budget failures while its code check passes all three times.
-`express-m04` and `requests-m01` have one code-failure run each.
+`express-m04` and `requests-m01` have two code-failure runs each out of five.
 `ripgrep-m01` and `serde-m04` become stable after task-level budgets.
 
 Implication: a single run's 40/40 should not be reported as a stable 100%;

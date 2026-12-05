@@ -12,12 +12,12 @@ provider: DeepSeek
 
 | task | runs | success | taskVerify | notes |
 |---|---:|---:|---:|---|
-| express-m04-ParseTrustProxy | 3 | 2/3 | 2/3 | 1 次代码失败 |
-| requests-m01-unquote_header_filename | 3 | 2/3 | 2/3 | 1 次代码失败 |
+| express-m04-ParseTrustProxy | 5 | 3/5 | 3/5 | 2 次代码失败 |
+| requests-m01-unquote_header_filename | 5 | 3/5 | 3/5 | 2 次代码失败 |
 | ripgrep-m01-parse_binary_size | 3 | 3/3 | 3/3 | 任务级预算后稳定 |
 | serde-m02-json_escape | 3 | 1/3 | 3/3 | 2 次 budget；代码检查通过 |
 | serde-m04-common_char_prefix | 3 | 3/3 | 3/3 | 任务级预算后稳定 |
-| **total** | **15** | **11/15** | **13/15** | |
+| **total** | **19** | **13/19** | **15/19** | |
 
 ## 失败分型
 

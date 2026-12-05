@@ -1,0 +1,41 @@
+task,V1_spec_check,V2_answer_visible,V3_environment,V4_budget,V5_workspace,V6_stability,stability,label,compilers,notes
+axios-m01-JoinUrlPath,pass,pass,pass,pass,pass,pass,stable_pass,valid,node|python3,
+axios-m02-ParseRetryAfter,pass,pass,pass,pass,pass,pass,stable_pass,valid,node|python3,
+axios-m03-NormalizeHeaderName,pass,pass,pass,pass,pass,pass,stable_pass,valid,node|python3,
+axios-m04-ScalarEqual,pass,pass,pass,pass,pass,pass,stable_pass,valid,node|python3,
+cJSON-m01-json_number_valid,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+cJSON-m02-utf8_valid,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+cJSON-m03-pointer_unescape,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+cJSON-m04-ascii_case_equal,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+click-m01-shell_quote,fail,pass,pass,pass,pass,pass,stable_pass,invalid,python3,prompt/check empty-string conflict
+click-m02-wrap_plain,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|cc,
+click-m03-parse_bounded_int,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3,
+click-m04-split_long_option,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3,
+express-m01-ParseSingleRange,pass,pass,pass,pass,pass,pass,stable_pass,valid,node|python3,
+express-m02-EscapeRegex,pass,pass,pass,pass,pass,pass,stable_pass,valid,node|python3,
+express-m03-NormalizeContentType,pass,pass,pass,pass,pass,pass,stable_pass,valid,node|python3,
+express-m04-ParseTrustProxy,pass,pass,pass,pass,pass,fail,flipped,unstable,node|python3,taskVerify failure observed
+flask-m01-parse_qvalue,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3,
+flask-m02-quote_header_value,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3,
+flask-m03-constant_time_equal,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3,
+flask-m04-normalize_endpoint,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3,
+jq-m01-parse_i64_decimal,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+jq-m02-glob_match,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+jq-m03-utf8_valid,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+jq-m04-json_pointer_unescape,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+json-c-m01-json_escape_into,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+json-c-m02-pointer_unescape,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+json-c-m03-parse_i64_decimal,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+json-c-m04-ascii_case_equal,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3|gcc|cc,
+requests-m01-unquote_header_filename,pass,concern,pass,concern,pass,fail,flipped,unstable,python3,budget observed; answer-only failure observed
+requests-m02-auth_origin,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3,
+requests-m03-redirect_seen,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3,
+requests-m04-last_header_value,pass,pass,pass,pass,pass,pass,stable_pass,valid,python3,
+ripgrep-m01-parse_binary_size,pass,concern,pass,pass,concern,fail,flipped,unstable,rustc|python3,extra files observed; answer-only failure observed
+ripgrep-m02-simple_glob_match,pass,pass,pass,pass,pass,pass,stable_pass,valid,rustc|python3,
+ripgrep-m03-escape_literal,pass,pass,pass,pass,pass,pass,stable_pass,valid,rustc|python3,
+ripgrep-m04-format_kib,pass,pass,pass,pass,pass,pass,stable_pass,valid,rustc|python3,
+serde-m01-utf8_prefix,pass,pass,pass,pass,pass,pass,stable_pass,valid,rustc|python3,
+serde-m02-json_escape,pass,concern,pass,concern,pass,fail,flipped,unstable,rustc|python3,budget observed; answer-only failure observed
+serde-m03-parse_decimal_u64,pass,pass,pass,pass,pass,pass,stable_pass,valid,rustc|python3,
+serde-m04-common_char_prefix,pass,concern,pass,concern,pass,fail,flipped,unstable,rustc|python3,budget observed; answer-only failure observed
