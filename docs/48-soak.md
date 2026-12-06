@@ -7,11 +7,14 @@
 ```bash
 UI_SOAK_SECONDS=86400 \
 UI_SOAK_INTERVAL=10 \
-UI_SOAK_WS=/tmp/ui-soak-24h \
-UI_SOAK_LOG=/tmp/ui-soak-24h.log \
-UI_SOAK_STATE=/tmp/ui-soak-24h-state.json \
+UI_SOAK_WS=$HOME/ui-soak-24h \
+UI_SOAK_LOG=$HOME/ui-soak-24h.log \
+UI_SOAK_STATE=$HOME/ui-soak-24h-state.json \
 bash tools/soak_long.sh
 ```
+
+> 不要把 workspace/state/log 放 `/tmp`：WSL 重启会清空 `/tmp`，state 会指向
+> 不存在的 workspace。放 `$HOME` 或其他持久 Linux 路径。
 
 - 每轮 `ui run --mock` + `ui verify`；
 - 每轮写 state；
@@ -30,9 +33,9 @@ bash tools/soak_long.sh
 UI_SOAK_RESUME=1 \
 UI_SOAK_SECONDS=86400 \
 UI_SOAK_INTERVAL=10 \
-UI_SOAK_WS=/tmp/ui-soak-24h \
-UI_SOAK_LOG=/tmp/ui-soak-24h.log \
-UI_SOAK_STATE=/tmp/ui-soak-24h-state.json \
+UI_SOAK_WS=$HOME/ui-soak-24h \
+UI_SOAK_LOG=$HOME/ui-soak-24h.log \
+UI_SOAK_STATE=$HOME/ui-soak-24h-state.json \
 bash tools/soak_long.sh
 ```
 
