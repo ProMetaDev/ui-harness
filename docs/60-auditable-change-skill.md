@@ -93,7 +93,7 @@ ui verify --workspace /repo --journal .ui/audit/...jsonl
 3. 附 demo、quickstart、离线验证命令；
 4. 用真实改代码 benchmark（10 repos / 40 tasks）做公开证据；
 5. 先找设计伙伴试用，收集“审计包是否够用”的反馈；
-6. 不以 marketplace 排名或销售为优化目标。
+6. 不以排名或销售为优化目标。
 
 ## 7. 一句话
 
