@@ -86,17 +86,17 @@ ui verify --workspace /repo --journal .ui/audit/...jsonl
 - `outcome=success` 只表示 run+verify 通过，不表示语义正确；
 - 打印/发布 bundle 前要脱敏路径和仓库名。
 
-## 6. 上架策略
+## 6. 分发原则
 
-1. 独立仓库 `ui-harness-skills`，先只放这一个 skill；
+1. Skill 随 Harness 仓库发布，不绑定任何市场或独家协议；
 2. 依赖 `ui >= 0.4.0, < 0.5.0`；
 3. 附 demo、quickstart、离线验证命令；
-4. 发布 skill `v0.1.0` + `SHA256SUMS`；
-5. 用真实改代码 benchmark（10 repos / 40 tasks）做公开证据；
-6. 找 3 个设计伙伴试用，收集“审计包是否够用”的反馈。
+4. 用真实改代码 benchmark（10 repos / 40 tasks）做公开证据；
+5. 先找设计伙伴试用，收集“审计包是否够用”的反馈；
+6. 不以 marketplace 排名或销售为优化目标。
 
 ## 7. 一句话
 
-> **Skill 是分发层，Harness 是审计运行时。**
+> **Skill 是接口，Harness 是审计运行时。**
 >
-> 让 Skill 依赖 Harness，把 evidence bundle 当产品。
+> 让 Skill 调用 Harness，把 evidence bundle 当可验证证据，而不是商品包装。
