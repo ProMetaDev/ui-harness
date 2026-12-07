@@ -1,0 +1,6 @@
+ok    哈希链完整
+日志  /tmp/audit-case/.ui/audit/audit-20261207T115440Z.jsonl
+事件  25
+序号  1..25
+轮次 1  工具调用 3
+未完成 turn=false tools=0

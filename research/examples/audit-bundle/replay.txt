@@ -1,0 +1,44 @@
+25 条事件 · /tmp/audit-case/.ui/audit/audit-20261207T115440Z.jsonl
+   1 11:54:40 turn/start         turn 1 · Fix `greet` so an empty name returns "hi there" instead of "hi ".
+Only change the return expression in `greet.js`.
+
+   2 11:54:40 prompt/snapshot    18979f59dda1d42d · 1024 tok · 4 段
+  core     kernel       344 tok     1218 B  stable
+  env      kernel        60 tok      223 B  turn
+  tools    tools        570 tok     2127 B  session
+  history  session       32 tok      123 B  step
+   3 11:54:40 model/response     scripted-demo · 1 个工具调用
+   4 11:54:40 tool/request       fs_read · allow · 匹配规则
+   5 11:54:40 tool/start         fs_read · 可重放
+   6 11:54:40 fs/read            
+   7 11:54:40 tool/end           fs_read · ok
+   8 11:54:40 tool/output        fs_read · 模型看到 112 字
+   9 11:54:40 prompt/snapshot    fe011cd417bae9b2 · 1069 tok · 4 段
+  core     kernel       344 tok     1218 B  stable
+  env      kernel        60 tok      223 B  turn
+  tools    tools        570 tok     2127 B  session
+  history  session       77 tok      296 B  step
+  10 11:54:40 model/response     scripted-demo · 1 个工具调用
+  11 11:54:40 checkpoint/auto    
+  12 11:54:40 tool/request       fs_edit · allow · 匹配规则
+  13 11:54:40 tool/start         fs_edit · 有副作用
+  14 11:54:40 tool/end           fs_edit · ok
+  15 11:54:40 tool/output        fs_edit · 模型看到 33 字
+  16 11:54:40 prompt/snapshot    0abbdeeb60af60fe · 1099 tok · 4 段
+  core     kernel       344 tok     1218 B  stable
+  env      kernel        60 tok      223 B  turn
+  tools    tools        570 tok     2127 B  session
+  history  session      107 tok      408 B  step
+  17 11:54:40 model/response     scripted-demo · 1 个工具调用
+  18 11:54:40 tool/request       fs_read · allow · 匹配规则
+  19 11:54:40 tool/start         fs_read · 可重放
+  20 11:54:40 fs/read            
+  21 11:54:40 tool/end           fs_read · ok
+  22 11:54:40 tool/output        fs_read · 模型看到 123 字
+  23 11:54:40 prompt/snapshot    e435aefa691a90d0 · 1147 tok · 4 段
+  core     kernel       344 tok     1218 B  stable
+  env      kernel        60 tok      223 B  turn
+  tools    tools        570 tok     2127 B  session
+  history  session      155 tok      592 B  step
+  24 11:54:40 model/response     scripted-demo · 0 个工具调用
+  25 11:54:40 turn/end           turn 1 · done · 3 步 · 3 次工具

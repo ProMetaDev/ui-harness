@@ -44,17 +44,29 @@ workspace snapshots, and an optional evidence bundle.
 
 ## 2. Related work
 
-Code-generation benchmarks such as HumanEval and MBPP evaluate isolated functions;
-repository-level benchmarks such as SWE-bench evaluate issue resolution in real
-repositories. Agent benchmarks such as AgentBench and WebArena evaluate multi-step
-tool use. These lines of work increasingly report pass@k or resolve rates, but the
-unit of evaluation is usually the task result, not the validity of the task/check
-pair or the stability of a single harness run.
+### 2.1 Code and repository benchmarks
+
+Code-generation benchmarks such as HumanEval (Chen et al., 2021) and MBPP
+(Austin et al., 2021) evaluate isolated functions. Repository-level benchmarks
+such as SWE-bench (Jimenez et al., 2024) evaluate issue resolution in real
+repositories. These benchmarks are usually scored by test execution and report
+pass@k or resolve rates; the task/check pair is treated as ground truth.
+
+### 2.2 Agent benchmarks
+
+AgentBench (Liu et al., 2023) and WebArena (Zhou et al., 2023) evaluate
+multi-step tool use in interactive environments. ReAct (Yao et al., 2023) and
+ToolLLM (Qin et al., 2024) study reasoning/acting and tool-use trajectories.
+These lines report end-task success, but do not usually separate code
+verification from budget, answer-format, and workspace-hygiene failures.
+
+### 2.3 Evaluation validity and evidence
 
 Our work is complementary: we do not propose a new model or a new benchmark. We
-audit an existing 40-task suite and report the evaluation artifacts that are usually
-left out: task/check conflicts, budget-induced false negatives, answer-only failures,
-and per-task flip rates.
+audit an existing 40-task suite and report the evaluation artifacts that are
+usually left out: task/check conflicts, budget-induced false negatives,
+answer-only failures, workspace hygiene, and per-task flip rates. We also
+connect these labels to an audit bundle that can be checked after the session.
 
 ## 3. Benchmark and harness
 
@@ -242,6 +254,42 @@ Examples:
 
 These should be separate columns, not folded into code capability.
 
+### 5.6 Case study: a reviewable bundle
+
+`research/examples/audit-bundle/` is a real bundle produced by the
+`auditable-change` skill on a two-file demo repository, using a mock model:
+
+```text
+outcome:      success
+run.rc:       0
+verifyRc:     0
+journal:      25 events, 1 turn, 3 tool calls
+taskVerify:   code passes (mock scenario edits greet.js)
+changed:      only greet.js
+```
+
+The bundle contains:
+
+- `manifest.json` with UI SHA-256, repo commit, task hash, outcome;
+- `journal.jsonl` with the hash-chained tool/effect events;
+- `changes.diff` showing the exact return-expression edit;
+- `verify.txt` showing a complete chain with no open turn/tool;
+- `SHA256SUMS` that verifies every file.
+
+For a reviewer, the bundle answers four questions without trusting the model:
+
+1. what task was run (`task.md` + hash);
+2. what code changed (`changes.diff`);
+3. what the harness observed (`journal.jsonl`);
+4. whether the evidence was modified (`SHA256SUMS`, `ui verify`).
+
+It does **not** establish semantic correctness. The bundle is a case study of
+reviewability, not a correctness proof; a human still reviews the diff and runs
+the repository tests.
+
+The example is deliberately small and uses a mock model. It demonstrates the
+evidence format, not a model capability claim.
+
 ## 6. Discussion
 
 ### 6.1 What should be reported
@@ -293,7 +341,10 @@ and repeat results to make this kind of audit reproducible.
 
 ## References
 
+- Austin et al. Program Synthesis with Large Language Models. 2021.
 - Chen et al. Evaluating Large Language Models Trained on Code. 2021.
 - Jimenez et al. SWE-bench: Can Language Models Resolve Real-World GitHub Issues? 2024.
 - Liu et al. AgentBench: Evaluating LLMs as Agents. 2023.
+- Qin et al. ToolLLM: Facilitating Large Language Models to Master 16000+ Real-world APIs. 2024.
+- Yao et al. ReAct: Synergizing Reasoning and Acting in Language Models. 2023.
 - Zhou et al. WebArena: A Realistic Web Environment for Building Autonomous Agents. 2023.

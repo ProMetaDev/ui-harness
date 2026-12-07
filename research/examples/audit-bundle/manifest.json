@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "skill": "auditable-change@0.1.0",
+  "ui": {
+    "version": "ui 0.4.0 (commit unknown, built 2026-12-04)",
+    "sha256": "dc32e22a520f8adfd8baae65a2cfe8efa4cedf7aeceec4fc3e92d45c8bf81faf"
+  },
+  "repo": {
+    "path": "/tmp/audit-case",
+    "commit": "98f232159bddf329a934389f2181d84ab8119ec9",
+    "dirtyBefore": "no"
+  },
+  "task": {
+    "sha256": "5b2ac6a0c0c7a9ea50b40a3dd0603916cb01d86b03d4be65812085e70ec6e18f",
+    "file": "task.md"
+  },
+  "run": {
+    "rc": 0,
+    "verifyRc": 0
+  },
+  "outcome": "success",
+  "modelLabel": "unspecified",
+  "createdAt": "2026-12-07T11:54:40Z",
+  "journal": ".ui/audit/audit-20261207T115440Z.jsonl",
+  "changedFiles": [
+    " M greet.js",
+    "?? .ui/"
+  ],
+  "providerCommandRecorded": false,
+  "notes": [
+    "changes.diff is git diff, so it does not include untracked files",
+    "verify.txt is the chain check; outcome does not imply semantic correctness"
+  ]
+}

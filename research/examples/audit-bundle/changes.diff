@@ -1,0 +1,11 @@
+diff --git a/greet.js b/greet.js
+index ac8d13e..15bb758 100755
+--- a/greet.js
++++ b/greet.js
+@@ -1,5 +1,5 @@
+ function greet(name) {
+-  return `hi ${name}`;
++  return `hi ${name || 'there'}`;
+ }
+ 
+ module.exports = { greet };
