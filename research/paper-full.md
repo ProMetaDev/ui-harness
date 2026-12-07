@@ -126,6 +126,11 @@ We inventory six datasets containing 240 task-level runs:
 | deepseek-final-full2-37 | 40 | 37 | 40 | 40 | 0 | 3 | 2 |
 | deepseek-final-full3-40 | 40 | 40 | 40 | 40 | 0 | 0 | 0 |
 
+![Figure 1: outcomes by run](figures/fig1-runs.svg)
+
+*Figure 1. Task outcomes by run. The 40/40 run is the last of three, not a
+stable property: earlier runs contain budget, model-error, and code failures.*
+
 ### 4.2 Validity rubric
 
 We label each task on six dimensions:
@@ -171,6 +176,11 @@ Three complete runs produce 38, 37, and 40 successes. The per-task stability tab
 | stable fail | 0 |
 | flipped | 5 |
 
+![Figure 2: task-level stability](figures/fig2-stability.svg)
+
+*Figure 2. Thirty-five tasks pass in all three final runs; five flip; none fail
+in all three.*
+
 Flipped tasks:
 
 ```text
@@ -191,6 +201,11 @@ serde-m04-common_char_prefix     [F, T, T]
 | serde-m02 | 1/3 | 3/3 |
 | serde-m04 | 3/3 | 3/3 |
 | total | 13/19 | 15/19 |
+
+![Figure 3: flipped-task repeats](figures/fig3-repeats.svg)
+
+*Figure 3. Success and taskVerify for the five flipped tasks. serde-m02 has
+three taskVerify passes but only one strict success because of budget.*
 
 `serde-m02` fails twice on budget while its checker passes all three times.
 `express-m04` and `requests-m01` each have two code-failure runs out of five.

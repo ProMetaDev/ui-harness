@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="460" viewBox="0 0 980 460" font-family="system-ui, sans-serif">
+<rect width="980" height="460" fill="#ffffff"/>
+<text x="120" y="32" font-size="20" font-weight="600" fill="#17202a">Flipped-task repeats</text>
+<text x="120" y="54" font-size="13" fill="#68737d">express/requests 5 runs; others 3 runs</text>
+<line x1="120" y1="390.0" x2="940" y2="390.0" stroke="#e6e9ec"/>
+<text x="110" y="394.0" text-anchor="end" font-size="11" fill="#68737d">0</text>
+<line x1="120" y1="312.5" x2="940" y2="312.5" stroke="#e6e9ec"/>
+<text x="110" y="316.5" text-anchor="end" font-size="11" fill="#68737d">1</text>
+<line x1="120" y1="235.0" x2="940" y2="235.0" stroke="#e6e9ec"/>
+<text x="110" y="239.0" text-anchor="end" font-size="11" fill="#68737d">2</text>
+<line x1="120" y1="157.5" x2="940" y2="157.5" stroke="#e6e9ec"/>
+<text x="110" y="161.5" text-anchor="end" font-size="11" fill="#68737d">4</text>
+<line x1="120" y1="80.0" x2="940" y2="80.0" stroke="#e6e9ec"/>
+<text x="110" y="84.0" text-anchor="end" font-size="11" fill="#68737d">5</text>
+<rect x="143.0" y="204.0" width="52.0" height="186.0" fill="#2e7d4f" rx="2"/>
+<text x="168.9" y="199.0" text-anchor="middle" font-size="11" fill="#17202a">3</text>
+<rect x="202.0" y="204.0" width="52.0" height="186.0" fill="#7aa7ff" rx="2"/>
+<text x="228.0" y="199.0" text-anchor="middle" font-size="11" fill="#17202a">3</text>
+<text x="202.0" y="422" text-anchor="middle" font-size="11" fill="#17202a">express-m04</text>
+<rect x="307.0" y="204.0" width="52.0" height="186.0" fill="#2e7d4f" rx="2"/>
+<text x="332.9" y="199.0" text-anchor="middle" font-size="11" fill="#17202a">3</text>
+<rect x="366.0" y="204.0" width="52.0" height="186.0" fill="#7aa7ff" rx="2"/>
+<text x="392.0" y="199.0" text-anchor="middle" font-size="11" fill="#17202a">3</text>
+<text x="366.0" y="422" text-anchor="middle" font-size="11" fill="#17202a">requests-m01</text>
+<rect x="471.0" y="204.0" width="52.0" height="186.0" fill="#2e7d4f" rx="2"/>
+<text x="496.9" y="199.0" text-anchor="middle" font-size="11" fill="#17202a">3</text>
+<rect x="530.0" y="204.0" width="52.0" height="186.0" fill="#7aa7ff" rx="2"/>
+<text x="556.0" y="199.0" text-anchor="middle" font-size="11" fill="#17202a">3</text>
+<text x="530.0" y="422" text-anchor="middle" font-size="11" fill="#17202a">ripgrep-m01</text>
+<rect x="635.0" y="328.0" width="52.0" height="62.0" fill="#2e7d4f" rx="2"/>
+<text x="660.9" y="323.0" text-anchor="middle" font-size="11" fill="#17202a">1</text>
+<rect x="694.0" y="204.0" width="52.0" height="186.0" fill="#7aa7ff" rx="2"/>
+<text x="720.0" y="199.0" text-anchor="middle" font-size="11" fill="#17202a">3</text>
+<text x="694.0" y="422" text-anchor="middle" font-size="11" fill="#17202a">serde-m02</text>
+<rect x="799.0" y="204.0" width="52.0" height="186.0" fill="#2e7d4f" rx="2"/>
+<text x="824.9" y="199.0" text-anchor="middle" font-size="11" fill="#17202a">3</text>
+<rect x="858.0" y="204.0" width="52.0" height="186.0" fill="#7aa7ff" rx="2"/>
+<text x="884.0" y="199.0" text-anchor="middle" font-size="11" fill="#17202a">3</text>
+<text x="858.0" y="422" text-anchor="middle" font-size="11" fill="#17202a">serde-m04</text>
+<rect x="120" y="442" width="12" height="12" fill="#2e7d4f" rx="2"/>
+<text x="138" y="452" font-size="12" fill="#17202a">success</text>
+<rect x="200" y="442" width="12" height="12" fill="#7aa7ff" rx="2"/>
+<text x="218" y="452" font-size="12" fill="#17202a">taskVerify</text>
+</svg>
