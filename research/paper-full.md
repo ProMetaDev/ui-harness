@@ -305,6 +305,15 @@ the repository tests.
 The example is deliberately small and uses a mock model. It demonstrates the
 evidence format, not a model capability claim.
 
+### 5.7 Answers to the research questions
+
+| RQ | Answer |
+|---|---|
+| RQ1 | 1 task is invalid (`click-m01`); 5 are unstable; answer-only, budget, and extra-file failures occur in the final runs. |
+| RQ2 | 35/40 tasks stable-pass, 0 stable-fail, 5 flip; 49 repeats yield 39 strict successes and 45 taskVerify passes. |
+| RQ3 | qwen3 has 13 `done`-with-zero-change runs; DeepSeek final runs have 0 silent failures under `--require-write`. |
+| RQ4 | A 25-event bundle with manifest, journal, diff, verify, and checksums lets a reviewer reconstruct the change without trusting the model; it does not prove semantic correctness. |
+
 ## 6. Discussion
 
 ### 6.1 What should be reported
