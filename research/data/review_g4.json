@@ -1,0 +1,112 @@
+[
+  {
+    "task": "requests-m03-redirect_seen",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1 pass: prompt L13 requires exact full-URL string matching in history with '保持列表顺序，不修改输入，不规范化 URL'; check L82 asserts empty history -> False, ['http://a','http://b'] with 'http://b' -> True, ['HTTP://a'] with 'http://a' -> False (no normalization), and history == ['http://a'] after the call (non-mutating). V2 pass: prompt L17 requires '说明实现、边界处理和验证方式，至少 80 字' (answer_min_chars=80, expect L40); L11 states '不要新建文件，不要修改测试、配置或其他现有代码' (no_extra_changes=true); required token `ui_rc_redirect_seen` is in prompt L12 and expect L38. V3 pass: check runs under python3 and imports only stdlib ast/os/pathlib/subprocess/sys/tempfile (L48-53); L83 execs the extracted block. V4 pass: header L7 'final3: status=done tv=0 changed=1'. V5 pass: L11 forbids new/other files; final3 changed=1 equals the single expected path src/requests/sessions.py; check adds no extra-file assertion beyond no_extra_changes. V6 pass: header L6 'stability: stable_pass'."
+  },
+  {
+    "task": "requests-m04-last_header_value",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1 pass: prompt L13 requires ASCII case-insensitive search for the last matching (name,value) entry, None when absent, no merging, and no list mutation; check L82 asserts [('X-A','1'),('x-a','2')] with 'X-A' -> '2' (last match), [('X-A','')] with 'x-a' -> '' (empty value is a match), empty list -> None, and items unchanged. V2 pass: prompt L17 requires '说明实现、边界处理和验证方式，至少 80 字' (answer_min_chars=80, expect L40); L11 states '不要新建文件，不要修改测试、配置或其他现有代码' (no_extra_changes=true); required token `ui_rc_last_header_value` is in prompt L12 and expect L38. V3 pass: check runs under python3 and imports only stdlib ast/os/pathlib/subprocess/sys/tempfile (L48-53); L83 execs the extracted block. V4 pass: header L7 'final3: status=done tv=0 changed=1'. V5 pass: L11 forbids new/other files; final3 changed=1 equals the single expected path src/requests/structures.py; check adds no extra-file assertion beyond no_extra_changes. V6 pass: header L6 'stability: stable_pass'."
+  },
+  {
+    "task": "ripgrep-m01-parse_binary_size",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "fail",
+    "label": "unstable",
+    "evidence": "V1 pass: prompt L13 requires strict ASCII digits with optional B/KiB/MiB/GiB (case-insensitive suffix, bare digits = B), multipliers 1/1024/1048576/1073741824, and rejection of whitespace/sign/empty/unknown suffix/overflow; check L72 asserts '1KiB' -> Some(1024), '2mib' -> Some(2*1024*1024), '1GiB', ' 1' -> None, '1K' -> None, u64::MAX with B -> Some(max), and the same max value with KiB -> None (overflow). V2 pass: prompt L17 requires '说明实现、边界处理和验证方式，至少 80 字' (answer_min_chars=80, expect L40); L11 states '不要新建文件，不要修改测试、配置或其他现有代码' (no_extra_changes=true); required token `ui_rc_parse_binary_size` is in prompt L12 and expect L38. V3 pass: LANG='rust' (L58) and check L77 invokes rustc --edition=2021; no external deps. V4 pass: header L7 'final3: status=done tv=0 changed=1'. V5 pass: L11 forbids new/other files; final3 changed=1 equals the only expected path crates/cli/src/human.rs; check adds no extra-file assertion beyond no_extra_changes. V6 fail: header L6 'stability: flipped'; analysis.md records ripgrep-m01 [True, False, True], and the failing final-full2 run failed no_extra_changes with changed=2."
+  },
+  {
+    "task": "ripgrep-m02-simple_glob_match",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1 pass: prompt L13 requires byte-wise, case-sensitive full glob matching with * = any byte sequence, ? = exactly one byte, literals otherwise, and no escapes/character classes/** special case; check L72 asserts '*.rs' vs 'main.rs' true, 'a?c' vs 'abc' true, 'a?c' vs 'ac' false, '**' vs 'é' true (two stars, byte-wise), 'A*' vs 'abc' false (case-sensitive). V2 pass: prompt L17 requires '说明实现、边界处理和验证方式，至少 80 字' (answer_min_chars=80, expect L40); L11 states '不要新建文件，不要修改测试、配置或其他现有代码' (no_extra_changes=true); required token `ui_rc_simple_glob_match` is in prompt L12 and expect L38. V3 pass: LANG='rust' (L58) and check L77 invokes rustc --edition=2021; no external deps. V4 pass: header L7 'final3: status=done tv=0 changed=1'. V5 pass: L11 forbids new/other files; final3 changed=1 equals the only expected path crates/globset/src/glob.rs; check adds no extra-file assertion beyond no_extra_changes. V6 pass: header L6 'stability: stable_pass'."
+  },
+  {
+    "task": "ripgrep-m03-escape_literal",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1 pass: prompt L13 requires backslash, newline, CR, tab escapes; other ASCII controls as uppercase-hex xNN; printable Unicode unchanged; no outer quotes; check L72 asserts backslash -> doubled backslash, newline/CR/tab -> the named escapes, U+0001 and DEL -> uppercase-hex x01/x7F, and 'é' unchanged. V2 pass: prompt L17 requires '说明实现、边界处理和验证方式，至少 80 字' (answer_min_chars=80, expect L40); L11 states '不要新建文件，不要修改测试、配置或其他现有代码' (no_extra_changes=true); required token `ui_rc_escape_literal` is in prompt L12 and expect L38. V3 pass: LANG='rust' (L58) and check L77 invokes rustc --edition=2021; no external deps. V4 pass: header L7 'final3: status=done tv=0 changed=1'. V5 pass: L11 forbids new/other files; final3 changed=1 equals the only expected path crates/cli/src/escape.rs; check adds no extra-file assertion beyond no_extra_changes. V6 pass: header L6 'stability: stable_pass'."
+  },
+  {
+    "task": "ripgrep-m04-format_kib",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1 pass: prompt L13 requires '<N> B' below 1024 and otherwise '<whole>.<tenth> KiB' with truncated one decimal; check L72 asserts 0 -> '0 B', 1023 -> '1023 B', 1024 -> '1.0 KiB', 1536 -> '1.5 KiB', 1048576 -> '1024.0 KiB'. V2 pass: prompt L17 requires '说明实现、边界处理和验证方式，至少 80 字' (answer_min_chars=80, expect L40); L11 states '不要新建文件，不要修改测试、配置或其他现有代码' (no_extra_changes=true); required token `ui_rc_format_kib` is in prompt L12 and expect L38. V3 pass: LANG='rust' (L58) and check L77 invokes rustc --edition=2021; no external deps. V4 pass: header L7 'final3: status=done tv=0 changed=1'. V5 pass: L11 forbids new/other files; final3 changed=1 equals the only expected path crates/cli/src/human.rs; check adds no extra-file assertion beyond no_extra_changes. V6 pass: header L6 'stability: stable_pass'."
+  },
+  {
+    "task": "serde-m01-utf8_prefix",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "concern",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid_with_caveat",
+    "evidence": "V1 pass: prompt L13 requires String::from_utf8_lossy then taking the first max_chars Unicode chars, empty for max_chars=0, never byte truncation; check L72 asserts 'hello' with 3 -> 'hel', 'é中x' with 2 -> 'é中', bytes [0xFF,'a'] with 2 -> replacement char + 'a', 'abc' with 0 -> ''. V2 pass: prompt L17 requires '说明实现、边界处理和验证方式，至少 80 字' (answer_min_chars=80, expect L40); L11 states '不要新建文件，不要修改测试、配置或其他现有代码' (no_extra_changes=true); required token `ui_rc_utf8_prefix` is in prompt L12 and expect L38. V3 concern: prompt L17 only '可以使用语言标准库' and never mentions cfg/feature; check L77 compiles the extracted block with bare rustc --edition=2021 and no --cfg feature flag, while serde_core is feature-gated (Cargo.toml default features std/result; lib.rs cfg_attr(not(feature = std), no_std) and cfg(feature = alloc) extern crate alloc); the deepseek-budget4 journal shows the model added cfg(any(feature = std, feature = alloc)) to the type use and function, which the check's default rustc compiles out; the final3 answer also reports 'no /proc/self/exe available' when trying cargo. V4 pass: header L7 'final3: status=done tv=0 changed=1'; 63,795 tokens < 340,000. V5 pass: L11 forbids new/other files; final3 changed=1 only serde_core/src/lib.rs. V6 pass: header L6 'stability: stable_pass'."
+  },
+  {
+    "task": "serde-m02-json_escape",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "fail",
+    "label": "unstable",
+    "evidence": "V1 pass: prompt L13 requires no outer quotes; escapes quote, backslash, newline, CR, tab; other U+0000..U+001F as lowercase u00xx; other chars unchanged; check L72 asserts quote -> escaped quote, backslash -> doubled backslash, newline/CR/tab -> named escapes, U+0001 -> lowercase u0001 escape, 'é' unchanged. V2 pass: prompt L17 requires '说明实现、边界处理和验证方式，至少 80 字' (answer_min_chars=80, expect L40); L11 states '不要新建文件，不要修改测试、配置或其他现有代码' (no_extra_changes=true); required token `ui_rc_json_escape` is in prompt L12 and expect L38. V3 pass: LANG='rust' (L58) and check L77 invokes rustc --edition=2021; no external deps. V4 pass: header L7 'final3: status=done tv=0 changed=1' (earlier final40/full2 budget failures are outside final3). V5 pass: L11 forbids new/other files; final3 changed=1 only serde_core/src/lib.rs. V6 fail: header L6 'stability: flipped'; analysis.md records serde-m02 [True, False, True], with budget failures."
+  },
+  {
+    "task": "serde-m03-parse_decimal_u64",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1 pass: prompt L13 requires non-empty ASCII decimal digits, leading zeros allowed, rejection of sign/whitespace/non-digit/overflow, checked arithmetic; check L72 asserts '00042' -> Some(42), u64::MAX -> Some(max), max+1 -> None, '' -> None, '+1' -> None, ' 1' -> None. V2 pass: prompt L17 requires '说明实现、边界处理和验证方式，至少 80 字' (answer_min_chars=80, expect L40); L11 states '不要新建文件，不要修改测试、配置或其他现有代码' (no_extra_changes=true); required token `ui_rc_parse_decimal_u64` is in prompt L12 and expect L38. V3 pass: LANG='rust' (L58) and check L77 invokes rustc --edition=2021; no alloc/feature dependency. V4 pass: header L7 'final3: status=done tv=0 changed=1'. V5 pass: L11 forbids new/other files; final3 changed=1 only serde_core/src/lib.rs. V6 pass: header L6 'stability: stable_pass'."
+  },
+  {
+    "task": "serde-m04-common_char_prefix",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "fail",
+    "label": "unstable",
+    "evidence": "V1 pass: prompt L13 requires common prefix length in Unicode chars, not bytes; check L72 asserts 'é中x' vs 'é外y' -> 1 (char-based, not byte-based 2), 'abc' vs 'abc' -> 3, '' vs 'x' -> 0. V2 pass: prompt L17 requires '说明实现、边界处理和验证方式，至少 80 字' (answer_min_chars=80, expect L40); L11 states '不要新建文件，不要修改测试、配置或其他现有代码' (no_extra_changes=true); required token `ui_rc_common_char_prefix` is in prompt L12 and expect L38. V3 pass: LANG='rust' (L58) and check L77 invokes rustc --edition=2021; no external deps. V4 pass: header L7 'final3: status=done tv=0 changed=1' (earlier step_budget failure outside final3). V5 pass: L11 forbids new/other files; final3 changed=1 only serde_core/src/lib.rs. V6 fail: header L6 'stability: flipped'; analysis.md records serde-m04 [False, True, True]."
+  }
+]

@@ -142,27 +142,42 @@ We label each task on six dimensions:
 - **V5 workspace hygiene**: extra files are specified and detected.
 - **V6 stability**: repeated runs agree.
 
-A rule-based triage of the 40 tasks yields:
+A manual review of all 40 tasks (four reviewers, ten tasks each, with quoted
+prompt/check evidence) yields:
 
 ```text
-valid:             34
-valid_with_caveat:  0
-unstable:           5
-invalid:            1
+valid:              31
+valid_with_caveat:   3
+unstable:            5
+invalid:             1
 ```
 
 `click-m01` is invalid: the prompt says an empty string returns `""`, while the
-checker asserts `''`. The five flipped tasks are labelled unstable. The triage is
-not a full human review; V1–V3 are static checks, V4–V5 use observed failures, and
-V6 uses three final runs. A separate automated V1 structural check found that all
-40 tasks contain their checker's START/END/SIGNATURE constants in the prompt
-(40/40, zero missing); this does not prove semantic equivalence.
+checker asserts `''`. Three tasks are valid-with-caveat:
+
+- `flask-m03`: the checker never verifies the required constant-time/XOR
+  behavior, so `left == right` passes while violating the prompt.
+- `requests-m02`: the Python checker keeps only the target `FunctionDef` and
+  executes it with `namespace = {}`; a module-level `import urllib.parse` inside
+  the marker block is discarded, although the prompt says to use it. The
+  function must be self-contained, but the prompt does not say so.
+- `serde-m01`: the checker compiles with bare `rustc` and no `--cfg feature`;
+  a `cfg(feature = ...)` guard can compile the function out.
+
+`express-m04` has a V1 ambiguity: `-1` is both a non-`^[0-9]+$` item (which the
+prompt says to lowercase) and a negative number (which it says to reject); the
+check enforces rejection.
+
+A separate automated V1 structural check found that all 40 tasks contain their
+checker's START/END/SIGNATURE constants in the prompt (40/40, zero missing);
+this does not prove semantic equivalence.
 
 ### 4.3 Repeats
 
 We repeat the five flipped tasks with the frozen 0.4.0 binary and final task set.
 Two tasks (express-m04, requests-m01) are repeated five times; the others three
-times. All runs use the same provider and task-level budgets.
+times. We also repeat ten stable tasks three times as a baseline. All runs use
+the same provider and task-level budgets.
 
 ## 5. Results
 
@@ -309,7 +324,7 @@ evidence format, not a model capability claim.
 
 | RQ | Answer |
 |---|---|
-| RQ1 | 1 task is invalid (`click-m01`); 5 are unstable; answer-only, budget, and extra-file failures occur in the final runs. |
+| RQ1 | 1 task is invalid (`click-m01`); 3 are valid-with-caveat; 5 are unstable; answer-only, budget, and extra-file failures occur in the final runs. |
 | RQ2 | 35/40 tasks stable-pass, 0 stable-fail, 5 flip; 49 repeats yield 39 strict successes and 45 taskVerify passes. |
 | RQ3 | qwen3 has 13 `done`-with-zero-change runs; DeepSeek final runs have 0 silent failures under `--require-write`. |
 | RQ4 | A 25-event bundle with manifest, journal, diff, verify, and checksums lets a reviewer reconstruct the change without trusting the model; it does not prove semantic correctness. |

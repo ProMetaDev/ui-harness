@@ -1,0 +1,112 @@
+[
+  {
+    "task": "click-m03-parse_bounded_int",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1: prompt L13 requires optional single leading '-' plus at least one ASCII digit, rejects '+', whitespace and non-digits, and returns None when minimum>maximum or outside [minimum,maximum]; check L82 asserts ui_rc_parse_bounded_int('-2',-3,2)==-2, ('003',0,5)==3, '+1'/' 1'/'6'/'-' -> None, and ('1',2,1)->None, matching. V2: prompt L11 forbids new files/changes to tests, config or other existing code (no_extra_changes); L17 says '用中文说明实现、边界处理和验证方式，至少 80 字' (answer_min_chars=80); the answer_contains token 'ui_rc_parse_bounded_int' is the prompt's signature name at L12. V3: check L58 LANG='python' and L72-L83 use python3 ast/exec; L17 permits stdlib. V4: L7 final3 status=done tv=0 changed=1, no budget/step_budget. V5: L11 no-extra rule and L7 changed=1. V6: L6 stability=stable_pass."
+  },
+  {
+    "task": "click-m04-split_long_option",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1: prompt L13 requires '--' prefix, at least one char after '--', third char not '-', split at first '=', empty value -> '', no '=' -> (token,None), illegal -> None; check L82 asserts '--count=3' -> ('--count','3'), '--name=a=b' -> ('--name','a=b'), '--empty=' -> ('--empty',''), '--verbose' -> ('--verbose',None), and '--'/'---bad=x'/'-x=1' -> None, matching. V2: prompt L11 no-extra-changes rule; L17 80-char Chinese explanation; answer_contains token 'ui_rc_split_long_option' is the signature name at L12. V3: L58 LANG='python', L72-L83 python3 ast/exec, stdlib allowed by L17. V4: L7 final3 status=done tv=0 changed=1. V5: L11 and L7 changed=1. V6: L6 stability=stable_pass."
+  },
+  {
+    "task": "express-m01-ParseSingleRange",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1: prompt L13 parses only 'bytes=start-end' or 'bytes=-suffix', start<=end, suffix>=1, rejecting multi-range, whitespace, negative numeric values, other units and end<start; the '-' in 'bytes=-500' is the suffix delimiter explicitly required by L13. Check L72 asserts 'bytes=0-99' -> {start:0,end:99}, 'bytes=-500' -> {suffix:500}, 'bytes=5-4' -> null, 'bytes=-0' -> null, 'bytes=0-1,3-4' -> null, ' bytes=0-1' -> null, matching. V2: prompt L11 no-extra-changes rule; L17 80-char Chinese explanation; answer_contains token 'uiRcParseSingleRange' is the signature name at L12. V3: check L58 LANG='javascript' and L73-L75 run node (fallback v22.23.3). V4: L7 final3 status=done tv=0 changed=1. V5: L11 and L7 changed=1. V6: L6 stability=stable_pass."
+  },
+  {
+    "task": "express-m02-EscapeRegex",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1: prompt L13 requires a backslash before each JS regex metacharacter (., *, +, ?, ^, $, {, }, (, ), |, [, ], and backslash) and leaves other characters; check L72 asserts escaping of '.', '*', '[', ']', '(', ')', '{', '}', '|', '^', '$' and backslash, plus RegExp literal tests where 'a.b' matches only the literal and 'axb' does not, matching. V2: prompt L11 no-extra-changes rule; L17 80-char Chinese explanation; answer_contains token 'uiRcEscapeRegex' is the signature name at L12. V3: L58 LANG='javascript' and L73-L75 run node (fallback v22.23.3). V4: L7 final3 status=done tv=0 changed=1. V5: L11 and L7 changed=1. V6: L6 stability=stable_pass."
+  },
+  {
+    "task": "express-m03-NormalizeContentType",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1: prompt L13 takes the media type before the first ';', trims ASCII whitespace, lowercases, returns null when empty/control/non-ASCII/not exactly one '/' with non-empty sides, and ignores parameters; check L72 asserts ' Application/JSON ; charset=utf-8' -> 'application/json', 'text/plain' -> 'text/plain', and 'text'/'text/'/'a/b/c'/'text/é' -> null, matching. V2: prompt L11 no-extra-changes rule; L17 80-char Chinese explanation; answer_contains token 'uiRcNormalizeContentType' is the signature name at L12. V3: L58 LANG='javascript' and L73-L75 run node (fallback v22.23.3). V4: L7 final3 status=done tv=0 changed=1. V5: L11 and L7 changed=1. V6: L6 stability=stable_pass."
+  },
+  {
+    "task": "express-m04-ParseTrustProxy",
+    "V1": "concern",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "fail",
+    "label": "unstable",
+    "evidence": "V1: concern. Prompt L13 says an item not matching /^[0-9]+$/ is 'otherwise' converted to a lowercased string, but the same sentence says '拒绝...负号...返回 null'; check L72 asserts uiRcParseTrustProxy('-1') === null. '-1' does not match /^[0-9]+$/, so the 'otherwise lowercase' clause yields '-1' while the reject-negative clause yields null; the check enforces the latter, leaving the intended result ambiguous. V2: prompt L11 no-extra-changes rule; L17 80-char Chinese explanation; answer_contains token 'uiRcParseTrustProxy' is the signature name at L12. V3: L58 LANG='javascript' and L73-L75 run node (fallback v22.23.3). V4: L7 final3 status=done tv=0 changed=1, no budget. V5: L11 and L7 changed=1. V6: fail, L6 stability=flipped; L7 final3 is done (tv=0, changed=1) so the flip is a code/spec failure, not budget. Label unstable."
+  },
+  {
+    "task": "flask-m01-parse_qvalue",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1: prompt L13 accepts 0/1/0.5/.5/1.000 with at most 3 decimal places and rejects whitespace, plus/minus sign, exponent, empty string, a decimal point with no digits, and >1; check L82 asserts '0'==0.0, '1.000'==1.0, '.5'==0.5, '0.125'==0.125, and '1.001'/'.1234'/'+0.5'/'1e-1'/'.' -> None, matching. V2: prompt L11 no-extra-changes rule; L17 80-char Chinese explanation; answer_contains token 'ui_rc_parse_qvalue' is the signature name at L12. V3: L58 LANG='python' and L72-L83 python3 ast/exec; L17 permits stdlib. V4: L7 final3 status=done tv=0 changed=1. V5: L11 and L7 changed=1. V6: L6 stability=stable_pass."
+  },
+  {
+    "task": "flask-m02-quote_header_value",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1: prompt L13 requires escaping backslash and double quote, returns None for CR, LF, NUL, other ASCII control characters or DEL, and leaves other Unicode unchanged; check L82 asserts quote/backslash escaping, 'é' unchanged, '' -> '', and None for LF/NUL/DEL, matching. V2: prompt L11 no-extra-changes rule; L17 80-char Chinese explanation; answer_contains token 'ui_rc_quote_header_value' is the signature name at L12. V3: L58 LANG='python' and L72-L83 python3 ast/exec; L17 permits stdlib. V4: L7 final3 status=done tv=0 changed=1. V5: L11 and L7 changed=1. V6: L6 stability=stable_pass."
+  },
+  {
+    "task": "flask-m03-constant_time_equal",
+    "V1": "concern",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid_with_caveat",
+    "evidence": "V1: concern. Prompt L13 requires '先要求长度相同，再用逐字节 XOR 累加判断；不要使用短路逐元素比较'; check L82 only asserts outputs for b''/b'abc'/b'abd'/length mismatch and never inspects XOR accumulation or short-circuit avoidance, so a plain left == right implementation passes while violating the stated requirement. The behavioral assertions match, hence concern not fail. V2: prompt L11 no-extra-changes rule; L17 80-char Chinese explanation; answer_contains token 'ui_rc_constant_time_equal' is the signature name at L12. V3: L58 LANG='python' and L72-L83 python3 ast/exec; L17 permits stdlib. V4: L7 final3 status=done tv=0 changed=1. V5: L11 and L7 changed=1. V6: L6 stability=stable_pass."
+  },
+  {
+    "task": "flask-m04-normalize_endpoint",
+    "V1": "pass",
+    "V2": "pass",
+    "V3": "pass",
+    "V4": "pass",
+    "V5": "pass",
+    "V6": "pass",
+    "label": "valid",
+    "evidence": "V1: prompt L13 requires stripping leading/trailing '/', collapsing '//', returning None for any '..' layer, '/' for empty or all-'/' input, and otherwise one leading '/' with no trailing '/'; check L82 asserts '' -> '/', '///' -> '/', '/api//v1/' -> '/api/v1', 'api/v1' -> '/api/v1', and 'api/../v1'/'../api' -> None, matching. V2: prompt L11 no-extra-changes rule; L17 80-char Chinese explanation; answer_contains token 'ui_rc_normalize_endpoint' is the signature name at L12. V3: L58 LANG='python' and L72-L83 python3 ast/exec; L17 permits stdlib. V4: L7 final3 status=done tv=0 changed=1. V5: L11 and L7 changed=1. V6: L6 stability=stable_pass."
+  }
+]

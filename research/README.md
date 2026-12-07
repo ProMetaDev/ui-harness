@@ -116,23 +116,27 @@ status:     39/49
 taskVerify: 45/49
 ```
 
-### 40 条任务 validity triage
+### 40 条任务 validity 人工复核
 
-`research/data/task_validity_full.csv`：
+`research/data/task_validity_reviewed.csv`（4 组 × 10 条，逐条引用 prompt/check）：
 
 ```text
-valid:             34
-valid_with_caveat:  0
-unstable:           5
-invalid:            1
+valid:              31
+valid_with_caveat:   3
+unstable:            5
+invalid:             1
 ```
 
 - `invalid`：`click-m01`，prompt 与 check 的空串定义冲突；
+- `valid_with_caveat`：
+  - `flask-m03`：check 没验证 constant-time/XOR 要求；
+  - `requests-m02`：Python check 只保留 FunctionDef，模块级 import 被丢弃；
+  - `serde-m01`：bare rustc 无 feature cfg，可能把函数编译掉；
 - `unstable`：5 个翻转任务；
-- 其余 34 条在静态检查上未发现规格/环境/预算/清理问题。
+- 其余 31 条在 40 条人工复核中判为 valid。
 
-这是规则化 triage，不是完整人工评审；V1/V2/V3 为静态检查，
-V4/V5 用最终 run 观察，V6 用三次最终 run。人工复核仍待补。
+规则化 triage 仍保留在 `task_validity_full.csv`（34/5/1）；
+人工复核把 3 条降为 caveat，并把 `express-m04` 的 V1 歧义单独记出。
 
 自动化 V1 结构检查（`spec_checks.csv`）：
 
