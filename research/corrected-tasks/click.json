@@ -1,0 +1,110 @@
+[
+  {
+    "id": "click-m01-shell_quote",
+    "repo": "click",
+    "category": "code-modification",
+    "prompt": "在 src/click/_utils.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_shell_quote(value: str) -> str:\n行为：生成 POSIX shell 单引号字面量：空串返回 ''；仅含 ASCII 字母数字及 _@%+=:,./- 时原样；否则用单引号包围，并把每个单引号替换为 '\"'\"'。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:click-m01-shell_quote:START\n# UI_RC_BENCH:click-m01-shell_quote:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/click/_utils.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/click/_utils.py",
+          "text": "# UI_RC_BENCH:click-m01-shell_quote:START"
+        },
+        {
+          "path": "src/click/_utils.py",
+          "text": "def ui_rc_shell_quote(value: str) -> str:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_shell_quote"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/click-m01-shell_quote.py"
+  },
+  {
+    "id": "click-m02-wrap_plain",
+    "repo": "click",
+    "category": "code-modification",
+    "prompt": "在 src/click/_textwrap.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_wrap_plain(text: str, width: int) -> list[str]:\n行为：把连续 ASCII 空白折叠为单词分隔符，按贪心策略包装；width<=0 返回 []；空文本返回 []；单词长度超过 width 时仍独占一行，不拆词；行内单词用单个空格连接。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:click-m02-wrap_plain:START\n# UI_RC_BENCH:click-m02-wrap_plain:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/click/_textwrap.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/click/_textwrap.py",
+          "text": "# UI_RC_BENCH:click-m02-wrap_plain:START"
+        },
+        {
+          "path": "src/click/_textwrap.py",
+          "text": "def ui_rc_wrap_plain(text: str, width: int) -> list[str]:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_wrap_plain"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/click-m02-wrap_plain.py"
+  },
+  {
+    "id": "click-m03-parse_bounded_int",
+    "repo": "click",
+    "category": "code-modification",
+    "prompt": "在 src/click/types.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_parse_bounded_int(text: str, minimum: int, maximum: int) -> int | None:\n行为：严格接受可选单个前导负号后跟至少一个 ASCII 数字的十进制整数；拒绝 +、空白、非数字；minimum>maximum 时返回 None；解析结果超出闭区间返回 None。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:click-m03-parse_bounded_int:START\n# UI_RC_BENCH:click-m03-parse_bounded_int:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/click/types.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/click/types.py",
+          "text": "# UI_RC_BENCH:click-m03-parse_bounded_int:START"
+        },
+        {
+          "path": "src/click/types.py",
+          "text": "def ui_rc_parse_bounded_int(text: str, minimum: int, maximum: int) -> int | None:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_parse_bounded_int"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/click-m03-parse_bounded_int.py"
+  },
+  {
+    "id": "click-m04-split_long_option",
+    "repo": "click",
+    "category": "code-modification",
+    "prompt": "在 src/click/parser.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_split_long_option(token: str) -> tuple[str, str | None]:\n行为：拆分 --name=value：token 必须以 -- 开头且 -- 后至少一个字符，第三个字符不能是 -；按第一个 = 拆分，等号后的空值返回 \"\"；无等号返回 (token, None)；非法 token 返回 None。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:click-m04-split_long_option:START\n# UI_RC_BENCH:click-m04-split_long_option:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/click/parser.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/click/parser.py",
+          "text": "# UI_RC_BENCH:click-m04-split_long_option:START"
+        },
+        {
+          "path": "src/click/parser.py",
+          "text": "def ui_rc_split_long_option(token: str) -> tuple[str, str | None]:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_split_long_option"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/click-m04-split_long_option.py"
+  }
+]

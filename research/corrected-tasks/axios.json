@@ -1,0 +1,110 @@
+[
+  {
+    "id": "axios-m01-JoinUrlPath",
+    "repo": "axios",
+    "category": "code-modification",
+    "prompt": "在 lib/utils.js 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：function uiRcJoinUrlPath(base, path)\n行为：去掉 base 末尾连续 / 和 path 开头连续 /，用单个 / 连接；任一侧为空时返回另一侧处理后结果；两者都空返回 \"\"；只接受字符串。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:axios-m01-JoinUrlPath:START\n// UI_RC_BENCH:axios-m01-JoinUrlPath:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "lib/utils.js"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "lib/utils.js",
+          "text": "// UI_RC_BENCH:axios-m01-JoinUrlPath:START"
+        },
+        {
+          "path": "lib/utils.js",
+          "text": "function uiRcJoinUrlPath(base, path)"
+        }
+      ],
+      "answer_contains": [
+        "uiRcJoinUrlPath"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/axios-m01-JoinUrlPath.py"
+  },
+  {
+    "id": "axios-m02-ParseRetryAfter",
+    "repo": "axios",
+    "category": "code-modification",
+    "prompt": "在 lib/utils.js 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：function uiRcParseRetryAfter(value)\n行为：只接受非空、纯 ASCII 数字且安全整数范围内的秒数，返回 Number；拒绝空白、负号、小数、HTTP date、空值和非数字；超过 MAX_SAFE_INTEGER 返回 null。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:axios-m02-ParseRetryAfter:START\n// UI_RC_BENCH:axios-m02-ParseRetryAfter:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "lib/utils.js"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "lib/utils.js",
+          "text": "// UI_RC_BENCH:axios-m02-ParseRetryAfter:START"
+        },
+        {
+          "path": "lib/utils.js",
+          "text": "function uiRcParseRetryAfter(value)"
+        }
+      ],
+      "answer_contains": [
+        "uiRcParseRetryAfter"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/axios-m02-ParseRetryAfter.py"
+  },
+  {
+    "id": "axios-m03-NormalizeHeaderName",
+    "repo": "axios",
+    "category": "code-modification",
+    "prompt": "在 lib/utils.js 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：function uiRcNormalizeHeaderName(name)\n行为：去掉首尾 ASCII 空白并转小写；若结果为空或含 ASCII 控制字符、非 ASCII 字符或冒号则返回 null；不得使用 trim 之外的 Unicode 空白扩张规则。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:axios-m03-NormalizeHeaderName:START\n// UI_RC_BENCH:axios-m03-NormalizeHeaderName:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "lib/utils.js"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "lib/utils.js",
+          "text": "// UI_RC_BENCH:axios-m03-NormalizeHeaderName:START"
+        },
+        {
+          "path": "lib/utils.js",
+          "text": "function uiRcNormalizeHeaderName(name)"
+        }
+      ],
+      "answer_contains": [
+        "uiRcNormalizeHeaderName"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/axios-m03-NormalizeHeaderName.py"
+  },
+  {
+    "id": "axios-m04-ScalarEqual",
+    "repo": "axios",
+    "category": "code-modification",
+    "prompt": "在 lib/utils.js 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：function uiRcScalarEqual(left, right)\n行为：标量严格相等，但 NaN 与 NaN 相等、+0 与 -0 相等；对象和数组即使引用相同也返回 false；null 只与 null 相等。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:axios-m04-ScalarEqual:START\n// UI_RC_BENCH:axios-m04-ScalarEqual:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "lib/utils.js"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "lib/utils.js",
+          "text": "// UI_RC_BENCH:axios-m04-ScalarEqual:START"
+        },
+        {
+          "path": "lib/utils.js",
+          "text": "function uiRcScalarEqual(left, right)"
+        }
+      ],
+      "answer_contains": [
+        "uiRcScalarEqual"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/axios-m04-ScalarEqual.py"
+  }
+]

@@ -1,0 +1,110 @@
+[
+  {
+    "id": "cJSON-m01-json_number_valid",
+    "repo": "cJSON",
+    "category": "code-modification",
+    "prompt": "在 cJSON.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_json_number_valid(const char *text)\n行为：验证完整 JSON number 语法：可选 -；整数为 0 或非零数字后跟数字；可选 . 后至少一位数字；可选 e/E 后可选 +/- 再至少一位数字；拒绝 NULL、空串、前导零、尾随字符和 NaN/Infinity。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:cJSON-m01-json_number_valid:START\n// UI_RC_BENCH:cJSON-m01-json_number_valid:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "cJSON.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "cJSON.c",
+          "text": "// UI_RC_BENCH:cJSON-m01-json_number_valid:START"
+        },
+        {
+          "path": "cJSON.c",
+          "text": "int ui_rc_json_number_valid(const char *text)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_json_number_valid"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/cJSON-m01-json_number_valid.py"
+  },
+  {
+    "id": "cJSON-m02-utf8_valid",
+    "repo": "cJSON",
+    "category": "code-modification",
+    "prompt": "在 cJSON.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_utf8_valid(const unsigned char *s, size_t len)\n行为：严格验证 UTF-8：拒绝截断、过载编码、代理区、>U+10FFFF 与非法续字节；显式长度中的 NUL 合法；NULL 仅在 len=0 时合法。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:cJSON-m02-utf8_valid:START\n// UI_RC_BENCH:cJSON-m02-utf8_valid:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "cJSON.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "cJSON.c",
+          "text": "// UI_RC_BENCH:cJSON-m02-utf8_valid:START"
+        },
+        {
+          "path": "cJSON.c",
+          "text": "int ui_rc_utf8_valid(const unsigned char *s, size_t len)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_utf8_valid"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/cJSON-m02-utf8_valid.py"
+  },
+  {
+    "id": "cJSON-m03-pointer_unescape",
+    "repo": "cJSON",
+    "category": "code-modification",
+    "prompt": "在 cJSON.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_pointer_unescape(const char *token, char *out, size_t cap)\n行为：解码 JSON Pointer 的 ~1 -> /、~0 -> ~；非法 ~ 返回 0；cap 含 NUL，不足返回 0；成功返回 1。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:cJSON-m03-pointer_unescape:START\n// UI_RC_BENCH:cJSON-m03-pointer_unescape:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "cJSON.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "cJSON.c",
+          "text": "// UI_RC_BENCH:cJSON-m03-pointer_unescape:START"
+        },
+        {
+          "path": "cJSON.c",
+          "text": "int ui_rc_pointer_unescape(const char *token, char *out, size_t cap)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_pointer_unescape"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/cJSON-m03-pointer_unescape.py"
+  },
+  {
+    "id": "cJSON-m04-ascii_case_equal",
+    "repo": "cJSON",
+    "category": "code-modification",
+    "prompt": "在 cJSON.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_ascii_case_equal(const char *left, const char *right)\n行为：按 ASCII 不区分大小写比较 NUL 结尾字符串；只折叠 A-Z/a-z；NULL 返回 0。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:cJSON-m04-ascii_case_equal:START\n// UI_RC_BENCH:cJSON-m04-ascii_case_equal:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "cJSON.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "cJSON.c",
+          "text": "// UI_RC_BENCH:cJSON-m04-ascii_case_equal:START"
+        },
+        {
+          "path": "cJSON.c",
+          "text": "int ui_rc_ascii_case_equal(const char *left, const char *right)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_ascii_case_equal"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/cJSON-m04-ascii_case_equal.py"
+  }
+]

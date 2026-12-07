@@ -1,0 +1,114 @@
+[
+  {
+    "id": "ripgrep-m01-parse_binary_size",
+    "repo": "ripgrep",
+    "category": "code-modification",
+    "prompt": "在 crates/cli/src/human.rs 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：pub fn ui_rc_parse_binary_size(value: &str) -> Option<u64>\n行为：严格解析 ASCII 数字加可选后缀 B、KiB、MiB、GiB（后缀大小写不敏感， bare 数字等价 B）；倍率 1/1024/1048576/1073741824；拒绝空白、符号、空数字、未知后缀与溢出。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:ripgrep-m01-parse_binary_size:START\n// UI_RC_BENCH:ripgrep-m01-parse_binary_size:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "crates/cli/src/human.rs"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "crates/cli/src/human.rs",
+          "text": "// UI_RC_BENCH:ripgrep-m01-parse_binary_size:START"
+        },
+        {
+          "path": "crates/cli/src/human.rs",
+          "text": "pub fn ui_rc_parse_binary_size(value: &str) -> Option<u64>"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_parse_binary_size"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/ripgrep-m01-parse_binary_size.py",
+    "max_steps": 32,
+    "max_tokens": 220000
+  },
+  {
+    "id": "ripgrep-m02-simple_glob_match",
+    "repo": "ripgrep",
+    "category": "code-modification",
+    "prompt": "在 crates/globset/src/glob.rs 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：pub fn ui_rc_simple_glob_match(pattern: &str, text: &str) -> bool\n行为：实现按字节、区分大小写的完整 glob 匹配：* 匹配任意长度字节序列，? 匹配恰好一个字节，其余字符按字面量；不支持转义、字符类或 ** 特例。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:ripgrep-m02-simple_glob_match:START\n// UI_RC_BENCH:ripgrep-m02-simple_glob_match:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "crates/globset/src/glob.rs"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "crates/globset/src/glob.rs",
+          "text": "// UI_RC_BENCH:ripgrep-m02-simple_glob_match:START"
+        },
+        {
+          "path": "crates/globset/src/glob.rs",
+          "text": "pub fn ui_rc_simple_glob_match(pattern: &str, text: &str) -> bool"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_simple_glob_match"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/ripgrep-m02-simple_glob_match.py"
+  },
+  {
+    "id": "ripgrep-m03-escape_literal",
+    "repo": "ripgrep",
+    "category": "code-modification",
+    "prompt": "在 crates/cli/src/escape.rs 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：pub fn ui_rc_escape_literal(value: &str) -> String\n行为：把反斜杠、换行、回车、制表符输出为 \\\\、\\n、\\r、\\t；其余 ASCII 控制字符输出为 \\xNN 大写十六进制；可打印 Unicode 原样；不加外层引号。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:ripgrep-m03-escape_literal:START\n// UI_RC_BENCH:ripgrep-m03-escape_literal:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "crates/cli/src/escape.rs"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "crates/cli/src/escape.rs",
+          "text": "// UI_RC_BENCH:ripgrep-m03-escape_literal:START"
+        },
+        {
+          "path": "crates/cli/src/escape.rs",
+          "text": "pub fn ui_rc_escape_literal(value: &str) -> String"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_escape_literal"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/ripgrep-m03-escape_literal.py",
+    "max_steps": 32,
+    "max_tokens": 220000
+  },
+  {
+    "id": "ripgrep-m04-format_kib",
+    "repo": "ripgrep",
+    "category": "code-modification",
+    "prompt": "在 crates/cli/src/human.rs 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：pub fn ui_rc_format_kib(bytes: u64) -> String\n行为：小于 1024 返回 \"<N> B\"；否则按 KiB 返回整数部分和截断的一位小数，格式 \"<whole>.<tenth> KiB\"，例如 1536 -> \"1.5 KiB\"，1024 -> \"1.0 KiB\"。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:ripgrep-m04-format_kib:START\n// UI_RC_BENCH:ripgrep-m04-format_kib:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "crates/cli/src/human.rs"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "crates/cli/src/human.rs",
+          "text": "// UI_RC_BENCH:ripgrep-m04-format_kib:START"
+        },
+        {
+          "path": "crates/cli/src/human.rs",
+          "text": "pub fn ui_rc_format_kib(bytes: u64) -> String"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_format_kib"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/ripgrep-m04-format_kib.py"
+  }
+]

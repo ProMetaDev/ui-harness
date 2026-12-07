@@ -151,6 +151,26 @@ invalid:             1
 这只证明“签名/标记被写进 prompt”，不证明语义完全一致；
 `click-m01` 的空串含义冲突仍需人工识别。
 
+### v2 corrected task set
+
+`research/corrected-tasks/` + `research/corrected-checks/`：
+
+- click-m01 prompt 改为 `''`；
+- Python check 保留整个 marker block，不再只留 FunctionDef；
+- flask-m03 check 要求 XOR 循环；
+- serde-m01 prompt 禁止 cfg/feature gating；
+- express-m04 prompt 明确 `-1` 拒绝。
+
+`tools/research/validate_v2.py` 用 3 个合成实现验证：
+
+```text
+click-m01     PASS
+flask-m03     PASS
+requests-m02  PASS
+```
+
+v1 观测数据保留；v2 是下一轮模型实验的 construct-valid 版本。
+
 ### 已知任务/验证问题
 
 - `click-m01-shell_quote`：prompt 说空串返回 `""`，check 要求 `''` —— **规格冲突**。

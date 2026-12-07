@@ -1,0 +1,116 @@
+[
+  {
+    "id": "serde-m01-utf8_prefix",
+    "repo": "serde",
+    "category": "code-modification",
+    "prompt": "在 serde_core/src/lib.rs 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：pub fn ui_rc_utf8_prefix(bytes: &[u8], max_chars: usize) -> String\n行为：先用 String::from_utf8_lossy 解释字节，再按 Unicode char 取前 max_chars 个字符；max_chars=0 返回空串，不得按字节截断。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:serde-m01-utf8_prefix:START\n// UI_RC_BENCH:serde-m01-utf8_prefix:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。\n实现不得使用 cfg/feature 门控；必须能在 bare rustc --edition=2021 下编译。",
+    "expect": {
+      "changed": [
+        "serde_core/src/lib.rs"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "serde_core/src/lib.rs",
+          "text": "// UI_RC_BENCH:serde-m01-utf8_prefix:START"
+        },
+        {
+          "path": "serde_core/src/lib.rs",
+          "text": "pub fn ui_rc_utf8_prefix(bytes: &[u8], max_chars: usize) -> String"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_utf8_prefix"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/serde-m01-utf8_prefix.py",
+    "max_steps": 32,
+    "max_tokens": 340000
+  },
+  {
+    "id": "serde-m02-json_escape",
+    "repo": "serde",
+    "category": "code-modification",
+    "prompt": "在 serde_core/src/lib.rs 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：pub fn ui_rc_json_escape(value: &str) -> String\n行为：返回不含外层引号的 JSON 字符串内容：双引号、反斜杠、\\n、\\r、\\t 分别转义；其余 U+0000..U+001F 写为小写 \\u00xx；其他字符原样。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:serde-m02-json_escape:START\n// UI_RC_BENCH:serde-m02-json_escape:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "serde_core/src/lib.rs"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "serde_core/src/lib.rs",
+          "text": "// UI_RC_BENCH:serde-m02-json_escape:START"
+        },
+        {
+          "path": "serde_core/src/lib.rs",
+          "text": "pub fn ui_rc_json_escape(value: &str) -> String"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_json_escape"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/serde-m02-json_escape.py",
+    "max_steps": 32,
+    "max_tokens": 340000
+  },
+  {
+    "id": "serde-m03-parse_decimal_u64",
+    "repo": "serde",
+    "category": "code-modification",
+    "prompt": "在 serde_core/src/lib.rs 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：pub fn ui_rc_parse_decimal_u64(value: &str) -> Option<u64>\n行为：只接受非空 ASCII 十进制数字，允许前导零；拒绝符号、空白、非数字与溢出；按 checked 运算返回 Some，否则 None。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:serde-m03-parse_decimal_u64:START\n// UI_RC_BENCH:serde-m03-parse_decimal_u64:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "serde_core/src/lib.rs"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "serde_core/src/lib.rs",
+          "text": "// UI_RC_BENCH:serde-m03-parse_decimal_u64:START"
+        },
+        {
+          "path": "serde_core/src/lib.rs",
+          "text": "pub fn ui_rc_parse_decimal_u64(value: &str) -> Option<u64>"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_parse_decimal_u64"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/serde-m03-parse_decimal_u64.py"
+  },
+  {
+    "id": "serde-m04-common_char_prefix",
+    "repo": "serde",
+    "category": "code-modification",
+    "prompt": "在 serde_core/src/lib.rs 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：pub fn ui_rc_common_char_prefix(left: &str, right: &str) -> usize\n行为：返回两个字符串按 Unicode char 比较的公共前缀字符数，而不是字节数。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:serde-m04-common_char_prefix:START\n// UI_RC_BENCH:serde-m04-common_char_prefix:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "serde_core/src/lib.rs"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "serde_core/src/lib.rs",
+          "text": "// UI_RC_BENCH:serde-m04-common_char_prefix:START"
+        },
+        {
+          "path": "serde_core/src/lib.rs",
+          "text": "pub fn ui_rc_common_char_prefix(left: &str, right: &str) -> usize"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_common_char_prefix"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/serde-m04-common_char_prefix.py",
+    "max_steps": 32,
+    "max_tokens": 220000
+  }
+]

@@ -1,0 +1,222 @@
+{
+  "fixes": [
+    "click-m01-shell_quote: empty-string prompt now matches check",
+    "click-m01-shell_quote: Python check keeps whole block",
+    "click-m02-wrap_plain: Python check keeps whole block",
+    "click-m03-parse_bounded_int: Python check keeps whole block",
+    "click-m04-split_long_option: Python check keeps whole block",
+    "express-m04-ParseTrustProxy: -1 ambiguity removed",
+    "flask-m01-parse_qvalue: Python check keeps whole block",
+    "flask-m02-quote_header_value: Python check keeps whole block",
+    "flask-m03-constant_time_equal: Python check keeps whole block",
+    "flask-m03-constant_time_equal: check now requires XOR in a loop",
+    "flask-m04-normalize_endpoint: Python check keeps whole block",
+    "requests-m01-unquote_header_filename: Python check keeps whole block",
+    "requests-m02-auth_origin: Python check keeps whole block",
+    "requests-m03-redirect_seen: Python check keeps whole block",
+    "requests-m04-last_header_value: Python check keeps whole block",
+    "serde-m01-utf8_prefix: no cfg/feature gating"
+  ],
+  "tasks": [
+    {
+      "id": "axios-m01-JoinUrlPath",
+      "repo": "axios",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/axios-m01-JoinUrlPath.py"
+    },
+    {
+      "id": "axios-m02-ParseRetryAfter",
+      "repo": "axios",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/axios-m02-ParseRetryAfter.py"
+    },
+    {
+      "id": "axios-m03-NormalizeHeaderName",
+      "repo": "axios",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/axios-m03-NormalizeHeaderName.py"
+    },
+    {
+      "id": "axios-m04-ScalarEqual",
+      "repo": "axios",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/axios-m04-ScalarEqual.py"
+    },
+    {
+      "id": "cJSON-m01-json_number_valid",
+      "repo": "cJSON",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/cJSON-m01-json_number_valid.py"
+    },
+    {
+      "id": "cJSON-m02-utf8_valid",
+      "repo": "cJSON",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/cJSON-m02-utf8_valid.py"
+    },
+    {
+      "id": "cJSON-m03-pointer_unescape",
+      "repo": "cJSON",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/cJSON-m03-pointer_unescape.py"
+    },
+    {
+      "id": "cJSON-m04-ascii_case_equal",
+      "repo": "cJSON",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/cJSON-m04-ascii_case_equal.py"
+    },
+    {
+      "id": "click-m01-shell_quote",
+      "repo": "click",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/click-m01-shell_quote.py"
+    },
+    {
+      "id": "click-m02-wrap_plain",
+      "repo": "click",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/click-m02-wrap_plain.py"
+    },
+    {
+      "id": "click-m03-parse_bounded_int",
+      "repo": "click",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/click-m03-parse_bounded_int.py"
+    },
+    {
+      "id": "click-m04-split_long_option",
+      "repo": "click",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/click-m04-split_long_option.py"
+    },
+    {
+      "id": "express-m01-ParseSingleRange",
+      "repo": "express",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/express-m01-ParseSingleRange.py"
+    },
+    {
+      "id": "express-m02-EscapeRegex",
+      "repo": "express",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/express-m02-EscapeRegex.py"
+    },
+    {
+      "id": "express-m03-NormalizeContentType",
+      "repo": "express",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/express-m03-NormalizeContentType.py"
+    },
+    {
+      "id": "express-m04-ParseTrustProxy",
+      "repo": "express",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/express-m04-ParseTrustProxy.py"
+    },
+    {
+      "id": "flask-m01-parse_qvalue",
+      "repo": "flask",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/flask-m01-parse_qvalue.py"
+    },
+    {
+      "id": "flask-m02-quote_header_value",
+      "repo": "flask",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/flask-m02-quote_header_value.py"
+    },
+    {
+      "id": "flask-m03-constant_time_equal",
+      "repo": "flask",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/flask-m03-constant_time_equal.py"
+    },
+    {
+      "id": "flask-m04-normalize_endpoint",
+      "repo": "flask",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/flask-m04-normalize_endpoint.py"
+    },
+    {
+      "id": "jq-m01-parse_i64_decimal",
+      "repo": "jq",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/jq-m01-parse_i64_decimal.py"
+    },
+    {
+      "id": "jq-m02-glob_match",
+      "repo": "jq",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/jq-m02-glob_match.py"
+    },
+    {
+      "id": "jq-m03-utf8_valid",
+      "repo": "jq",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/jq-m03-utf8_valid.py"
+    },
+    {
+      "id": "jq-m04-json_pointer_unescape",
+      "repo": "jq",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/jq-m04-json_pointer_unescape.py"
+    },
+    {
+      "id": "json-c-m01-json_escape_into",
+      "repo": "json-c",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/json-c-m01-json_escape_into.py"
+    },
+    {
+      "id": "json-c-m02-pointer_unescape",
+      "repo": "json-c",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/json-c-m02-pointer_unescape.py"
+    },
+    {
+      "id": "json-c-m03-parse_i64_decimal",
+      "repo": "json-c",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/json-c-m03-parse_i64_decimal.py"
+    },
+    {
+      "id": "json-c-m04-ascii_case_equal",
+      "repo": "json-c",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/json-c-m04-ascii_case_equal.py"
+    },
+    {
+      "id": "requests-m01-unquote_header_filename",
+      "repo": "requests",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/requests-m01-unquote_header_filename.py"
+    },
+    {
+      "id": "requests-m02-auth_origin",
+      "repo": "requests",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/requests-m02-auth_origin.py"
+    },
+    {
+      "id": "requests-m03-redirect_seen",
+      "repo": "requests",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/requests-m03-redirect_seen.py"
+    },
+    {
+      "id": "requests-m04-last_header_value",
+      "repo": "requests",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/requests-m04-last_header_value.py"
+    },
+    {
+      "id": "ripgrep-m01-parse_binary_size",
+      "repo": "ripgrep",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/ripgrep-m01-parse_binary_size.py"
+    },
+    {
+      "id": "ripgrep-m02-simple_glob_match",
+      "repo": "ripgrep",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/ripgrep-m02-simple_glob_match.py"
+    },
+    {
+      "id": "ripgrep-m03-escape_literal",
+      "repo": "ripgrep",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/ripgrep-m03-escape_literal.py"
+    },
+    {
+      "id": "ripgrep-m04-format_kib",
+      "repo": "ripgrep",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/ripgrep-m04-format_kib.py"
+    },
+    {
+      "id": "serde-m01-utf8_prefix",
+      "repo": "serde",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/serde-m01-utf8_prefix.py"
+    },
+    {
+      "id": "serde-m02-json_escape",
+      "repo": "serde",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/serde-m02-json_escape.py"
+    },
+    {
+      "id": "serde-m03-parse_decimal_u64",
+      "repo": "serde",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/serde-m03-parse_decimal_u64.py"
+    },
+    {
+      "id": "serde-m04-common_char_prefix",
+      "repo": "serde",
+      "check": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/serde-m04-common_char_prefix.py"
+    }
+  ]
+}

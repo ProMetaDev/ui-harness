@@ -1,0 +1,112 @@
+[
+  {
+    "id": "requests-m01-unquote_header_filename",
+    "repo": "requests",
+    "category": "code-modification",
+    "prompt": "在 src/requests/utils.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_unquote_header_filename(value: str) -> str | None:\n行为：解析 Content-Disposition 风格文件名：若含 filename*=UTF-8'' 前缀则对其余部分做严格 UTF-8 percent 解码；否则若两端都是双引号则去掉引号并把 \\\" 与 \\\\ 还原；空结果、无文件名参数或非法 percent/UTF-8 返回 None；普通未加引号 filename=name 也接受。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:requests-m01-unquote_header_filename:START\n# UI_RC_BENCH:requests-m01-unquote_header_filename:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/requests/utils.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/requests/utils.py",
+          "text": "# UI_RC_BENCH:requests-m01-unquote_header_filename:START"
+        },
+        {
+          "path": "src/requests/utils.py",
+          "text": "def ui_rc_unquote_header_filename(value: str) -> str | None:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_unquote_header_filename"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/requests-m01-unquote_header_filename.py",
+    "max_steps": 32,
+    "max_tokens": 220000
+  },
+  {
+    "id": "requests-m02-auth_origin",
+    "repo": "requests",
+    "category": "code-modification",
+    "prompt": "在 src/requests/models.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_auth_origin(url: str) -> tuple[str, str, int | None] | None:\n行为：仅解析 http/https URL，返回 (小写 scheme, 小写 hostname, 显式端口或默认端口)；拒绝缺失 hostname、非法端口、URL 中含 userinfo 与其他 scheme；路径和查询不影响 origin。使用 urllib.parse，不联网。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:requests-m02-auth_origin:START\n# UI_RC_BENCH:requests-m02-auth_origin:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/requests/models.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/requests/models.py",
+          "text": "# UI_RC_BENCH:requests-m02-auth_origin:START"
+        },
+        {
+          "path": "src/requests/models.py",
+          "text": "def ui_rc_auth_origin(url: str) -> tuple[str, str, int | None] | None:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_auth_origin"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/requests-m02-auth_origin.py"
+  },
+  {
+    "id": "requests-m03-redirect_seen",
+    "repo": "requests",
+    "category": "code-modification",
+    "prompt": "在 src/requests/sessions.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_redirect_seen(history: list[str], target: str) -> bool:\n行为：判断 target 是否已按完整 URL 字符串精确出现在重定向历史中；保持列表顺序，不修改输入，不规范化 URL。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:requests-m03-redirect_seen:START\n# UI_RC_BENCH:requests-m03-redirect_seen:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/requests/sessions.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/requests/sessions.py",
+          "text": "# UI_RC_BENCH:requests-m03-redirect_seen:START"
+        },
+        {
+          "path": "src/requests/sessions.py",
+          "text": "def ui_rc_redirect_seen(history: list[str], target: str) -> bool:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_redirect_seen"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/requests-m03-redirect_seen.py"
+  },
+  {
+    "id": "requests-m04-last_header_value",
+    "repo": "requests",
+    "category": "code-modification",
+    "prompt": "在 src/requests/structures.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_last_header_value(items: list[tuple[str, str]], name: str) -> str | None:\n行为：在 (名称, 值) 列表中按 ASCII 不区分大小写查找最后匹配项并返回其值；无匹配返回 None；重复项不合并；不得修改列表。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:requests-m04-last_header_value:START\n# UI_RC_BENCH:requests-m04-last_header_value:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/requests/structures.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/requests/structures.py",
+          "text": "# UI_RC_BENCH:requests-m04-last_header_value:START"
+        },
+        {
+          "path": "src/requests/structures.py",
+          "text": "def ui_rc_last_header_value(items: list[tuple[str, str]], name: str) -> str | None:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_last_header_value"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/requests-m04-last_header_value.py"
+  }
+]

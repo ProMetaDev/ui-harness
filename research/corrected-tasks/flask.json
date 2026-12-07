@@ -1,0 +1,110 @@
+[
+  {
+    "id": "flask-m01-parse_qvalue",
+    "repo": "flask",
+    "category": "code-modification",
+    "prompt": "在 src/flask/helpers.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_parse_qvalue(value: str) -> float | None:\n行为：严格解析 HTTP qvalue：接受 0、1、0.5、.5、1.000 等形式，最多三位小数；拒绝空白、正负号、指数、空串、小数点后无数字及 >1；返回 float，非法返回 None。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:flask-m01-parse_qvalue:START\n# UI_RC_BENCH:flask-m01-parse_qvalue:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/flask/helpers.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/flask/helpers.py",
+          "text": "# UI_RC_BENCH:flask-m01-parse_qvalue:START"
+        },
+        {
+          "path": "src/flask/helpers.py",
+          "text": "def ui_rc_parse_qvalue(value: str) -> float | None:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_parse_qvalue"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/flask-m01-parse_qvalue.py"
+  },
+  {
+    "id": "flask-m02-quote_header_value",
+    "repo": "flask",
+    "category": "code-modification",
+    "prompt": "在 src/flask/helpers.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_quote_header_value(value: str) -> str | None:\n行为：为 HTTP 引号字符串转义反斜杠和双引号；若含 CR、LF、NUL、其他 ASCII 控制字符或 DEL 则返回 None；其余 Unicode 原样。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:flask-m02-quote_header_value:START\n# UI_RC_BENCH:flask-m02-quote_header_value:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/flask/helpers.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/flask/helpers.py",
+          "text": "# UI_RC_BENCH:flask-m02-quote_header_value:START"
+        },
+        {
+          "path": "src/flask/helpers.py",
+          "text": "def ui_rc_quote_header_value(value: str) -> str | None:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_quote_header_value"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/flask-m02-quote_header_value.py"
+  },
+  {
+    "id": "flask-m03-constant_time_equal",
+    "repo": "flask",
+    "category": "code-modification",
+    "prompt": "在 src/flask/sessions.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_constant_time_equal(left: bytes, right: bytes) -> bool:\n行为：比较两个 bytes 是否相等：先要求长度相同，再用逐字节 XOR 累加判断；不要使用短路逐元素比较；不同长度返回 False。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:flask-m03-constant_time_equal:START\n# UI_RC_BENCH:flask-m03-constant_time_equal:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/flask/sessions.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/flask/sessions.py",
+          "text": "# UI_RC_BENCH:flask-m03-constant_time_equal:START"
+        },
+        {
+          "path": "src/flask/sessions.py",
+          "text": "def ui_rc_constant_time_equal(left: bytes, right: bytes) -> bool:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_constant_time_equal"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/flask-m03-constant_time_equal.py"
+  },
+  {
+    "id": "flask-m04-normalize_endpoint",
+    "repo": "flask",
+    "category": "code-modification",
+    "prompt": "在 src/flask/sansio/scaffold.py 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：def ui_rc_normalize_endpoint(endpoint: str) -> str | None:\n行为：去掉路径首尾 /，折叠连续 /，拒绝任一层为 .. 的路径并返回 None；空或全是 / 返回 \"/\"；其余以单个 / 开头且不带尾 /。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n# UI_RC_BENCH:flask-m04-normalize_endpoint:START\n# UI_RC_BENCH:flask-m04-normalize_endpoint:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/flask/sansio/scaffold.py"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/flask/sansio/scaffold.py",
+          "text": "# UI_RC_BENCH:flask-m04-normalize_endpoint:START"
+        },
+        {
+          "path": "src/flask/sansio/scaffold.py",
+          "text": "def ui_rc_normalize_endpoint(endpoint: str) -> str | None:"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_normalize_endpoint"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/flask-m04-normalize_endpoint.py"
+  }
+]

@@ -1,0 +1,110 @@
+[
+  {
+    "id": "express-m01-ParseSingleRange",
+    "repo": "express",
+    "category": "code-modification",
+    "prompt": "在 lib/utils.js 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：function uiRcParseSingleRange(value)\n行为：只解析单个 bytes=start-end 或 bytes=-suffix；start/end/suffix 为非负 ASCII 十进制整数，start<=end，suffix>=1；拒绝多范围、空白、负号、其他单位和 end<start；返回 {start,end} 或 {suffix}，非法返回 null。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:express-m01-ParseSingleRange:START\n// UI_RC_BENCH:express-m01-ParseSingleRange:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "lib/utils.js"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "lib/utils.js",
+          "text": "// UI_RC_BENCH:express-m01-ParseSingleRange:START"
+        },
+        {
+          "path": "lib/utils.js",
+          "text": "function uiRcParseSingleRange(value)"
+        }
+      ],
+      "answer_contains": [
+        "uiRcParseSingleRange"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/express-m01-ParseSingleRange.py"
+  },
+  {
+    "id": "express-m02-EscapeRegex",
+    "repo": "express",
+    "category": "code-modification",
+    "prompt": "在 lib/utils.js 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：function uiRcEscapeRegex(value)\n行为：把 JavaScript 正则元字符 . * + ? ^ $ { } ( ) | [ ] \\ 每个字符前加反斜杠；其他字符原样；用于 new RegExp 的完整字面量匹配。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:express-m02-EscapeRegex:START\n// UI_RC_BENCH:express-m02-EscapeRegex:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "lib/utils.js"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "lib/utils.js",
+          "text": "// UI_RC_BENCH:express-m02-EscapeRegex:START"
+        },
+        {
+          "path": "lib/utils.js",
+          "text": "function uiRcEscapeRegex(value)"
+        }
+      ],
+      "answer_contains": [
+        "uiRcEscapeRegex"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/express-m02-EscapeRegex.py"
+  },
+  {
+    "id": "express-m03-NormalizeContentType",
+    "repo": "express",
+    "category": "code-modification",
+    "prompt": "在 lib/utils.js 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：function uiRcNormalizeContentType(value)\n行为：取第一个分号前的媒体类型，去掉首尾 ASCII 空白并转小写；若为空、含 ASCII 控制或非 ASCII 字符、或缺少恰好一个 / 且两侧非空则返回 null；忽略参数。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:express-m03-NormalizeContentType:START\n// UI_RC_BENCH:express-m03-NormalizeContentType:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "lib/utils.js"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "lib/utils.js",
+          "text": "// UI_RC_BENCH:express-m03-NormalizeContentType:START"
+        },
+        {
+          "path": "lib/utils.js",
+          "text": "function uiRcNormalizeContentType(value)"
+        }
+      ],
+      "answer_contains": [
+        "uiRcNormalizeContentType"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/express-m03-NormalizeContentType.py"
+  },
+  {
+    "id": "express-m04-ParseTrustProxy",
+    "repo": "express",
+    "category": "code-modification",
+    "prompt": "在 lib/utils.js 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：function uiRcParseTrustProxy(value)\n行为：接受布尔值并原样返回；接受 1..65535 的安全整数并原样返回；字符串按逗号分隔，去 ASCII 空白，单项若 /^[0-9]+$/ 且 1..65535 转 Number，否则转小写字符串；但负号（包括 -1）必须先拒绝并返回 null，不得转小写；拒绝空项、越界数字、负号和其他类型返回 null。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:express-m04-ParseTrustProxy:START\n// UI_RC_BENCH:express-m04-ParseTrustProxy:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "lib/utils.js"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "lib/utils.js",
+          "text": "// UI_RC_BENCH:express-m04-ParseTrustProxy:START"
+        },
+        {
+          "path": "lib/utils.js",
+          "text": "function uiRcParseTrustProxy(value)"
+        }
+      ],
+      "answer_contains": [
+        "uiRcParseTrustProxy"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/express-m04-ParseTrustProxy.py"
+  }
+]

@@ -172,6 +172,22 @@ A separate automated V1 structural check found that all 40 tasks contain their
 checker's START/END/SIGNATURE constants in the prompt (40/40, zero missing);
 this does not prove semantic equivalence.
 
+### 4.2.1 Corrected v2 task set
+
+We materialize a v2 task set that fixes the identified validity defects:
+
+- `click-m01`: prompt now says empty string returns `''`;
+- Python checks keep the whole marker block, so module-level imports/helpers are
+  no longer silently discarded;
+- `flask-m03`: checker requires XOR accumulation in a loop;
+- `serde-m01`: prompt forbids `cfg`/feature gating and requires bare `rustc`;
+- `express-m04`: prompt explicitly says `-1` is rejected, not lowercased.
+
+The corrected checks pass three synthetic implementations (empty-string shell
+quote, XOR constant-time compare, `urllib.parse` import at module level). The v1
+results remain the main observational data; v2 is the construct-valid set for
+the next round of model runs.
+
 ### 4.3 Repeats
 
 We repeat the five flipped tasks with the frozen 0.4.0 binary and final task set.

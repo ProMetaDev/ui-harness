@@ -1,0 +1,110 @@
+[
+  {
+    "id": "json-c-m01-json_escape_into",
+    "repo": "json-c",
+    "category": "code-modification",
+    "prompt": "在 json_object.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_json_escape_into(const char *src, char *dst, size_t cap)\n行为：把 JSON 字符串内容转义进 dst：引号、反斜杠、\\b、\\f、\\n、\\r、\\t 用短转义，其他 <0x20 用 \\u00xx 小写；不加外层引号；cap 含 NUL，不足返回 0且不保证部分输出。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:json-c-m01-json_escape_into:START\n// UI_RC_BENCH:json-c-m01-json_escape_into:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "json_object.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "json_object.c",
+          "text": "// UI_RC_BENCH:json-c-m01-json_escape_into:START"
+        },
+        {
+          "path": "json_object.c",
+          "text": "int ui_rc_json_escape_into(const char *src, char *dst, size_t cap)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_json_escape_into"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/json-c-m01-json_escape_into.py"
+  },
+  {
+    "id": "json-c-m02-pointer_unescape",
+    "repo": "json-c",
+    "category": "code-modification",
+    "prompt": "在 json_pointer.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_pointer_unescape(const char *token, char *out, size_t cap)\n行为：解码 JSON Pointer token 的 ~1 -> /、~0 -> ~；非法 ~ 返回 0；cap 含 NUL，不足返回 0；成功返回 1。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:json-c-m02-pointer_unescape:START\n// UI_RC_BENCH:json-c-m02-pointer_unescape:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "json_pointer.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "json_pointer.c",
+          "text": "// UI_RC_BENCH:json-c-m02-pointer_unescape:START"
+        },
+        {
+          "path": "json_pointer.c",
+          "text": "int ui_rc_pointer_unescape(const char *token, char *out, size_t cap)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_pointer_unescape"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/json-c-m02-pointer_unescape.py"
+  },
+  {
+    "id": "json-c-m03-parse_i64_decimal",
+    "repo": "json-c",
+    "category": "code-modification",
+    "prompt": "在 json_tokener.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_parse_i64_decimal(const char *text, int64_t *out)\n行为：严格解析十进制 int64_t：可选单个 -，后跟至少一位 ASCII 数字；拒绝 +、空白、空串和溢出；成功写 out 并返回 1。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:json-c-m03-parse_i64_decimal:START\n// UI_RC_BENCH:json-c-m03-parse_i64_decimal:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "json_tokener.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "json_tokener.c",
+          "text": "// UI_RC_BENCH:json-c-m03-parse_i64_decimal:START"
+        },
+        {
+          "path": "json_tokener.c",
+          "text": "int ui_rc_parse_i64_decimal(const char *text, int64_t *out)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_parse_i64_decimal"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/json-c-m03-parse_i64_decimal.py"
+  },
+  {
+    "id": "json-c-m04-ascii_case_equal",
+    "repo": "json-c",
+    "category": "code-modification",
+    "prompt": "在 json_object.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_ascii_case_equal(const char *left, const char *right)\n行为：按 ASCII 不区分大小写比较两个 NUL 结尾字符串；只折叠 A-Z/a-z，其他字节原样；长度不同返回 0；NULL 返回 0。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:json-c-m04-ascii_case_equal:START\n// UI_RC_BENCH:json-c-m04-ascii_case_equal:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "json_object.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "json_object.c",
+          "text": "// UI_RC_BENCH:json-c-m04-ascii_case_equal:START"
+        },
+        {
+          "path": "json_object.c",
+          "text": "int ui_rc_ascii_case_equal(const char *left, const char *right)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_ascii_case_equal"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/json-c-m04-ascii_case_equal.py"
+  }
+]

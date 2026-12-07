@@ -1,0 +1,110 @@
+[
+  {
+    "id": "jq-m01-parse_i64_decimal",
+    "repo": "jq",
+    "category": "code-modification",
+    "prompt": "在 src/util.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_parse_i64_decimal(const char *text, int64_t *out)\n行为：严格解析十进制 int64_t：可选单个 -，后跟至少一位 ASCII 数字；拒绝 +、空白、空串和溢出；成功写 out 并返回 1，失败返回 0。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:jq-m01-parse_i64_decimal:START\n// UI_RC_BENCH:jq-m01-parse_i64_decimal:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/util.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/util.c",
+          "text": "// UI_RC_BENCH:jq-m01-parse_i64_decimal:START"
+        },
+        {
+          "path": "src/util.c",
+          "text": "int ui_rc_parse_i64_decimal(const char *text, int64_t *out)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_parse_i64_decimal"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/jq-m01-parse_i64_decimal.py"
+  },
+  {
+    "id": "jq-m02-glob_match",
+    "repo": "jq",
+    "category": "code-modification",
+    "prompt": "在 src/util.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_glob_match(const char *pattern, const char *text)\n行为：按字节完整匹配：* 任意长度、? 恰好一个字节、其余字面量，区分大小写；不支持转义或字符类；NULL 输入返回 0。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:jq-m02-glob_match:START\n// UI_RC_BENCH:jq-m02-glob_match:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/util.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/util.c",
+          "text": "// UI_RC_BENCH:jq-m02-glob_match:START"
+        },
+        {
+          "path": "src/util.c",
+          "text": "int ui_rc_glob_match(const char *pattern, const char *text)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_glob_match"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/jq-m02-glob_match.py"
+  },
+  {
+    "id": "jq-m03-utf8_valid",
+    "repo": "jq",
+    "category": "code-modification",
+    "prompt": "在 src/util.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_utf8_valid(const unsigned char *s, size_t len)\n行为：严格验证 UTF-8：拒绝截断、C0/C1 过载编码、代理区 U+D800..DFFF、>U+10FFFF 与非法续字节；允许 NUL 字节，因为长度显式给定。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:jq-m03-utf8_valid:START\n// UI_RC_BENCH:jq-m03-utf8_valid:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/util.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/util.c",
+          "text": "// UI_RC_BENCH:jq-m03-utf8_valid:START"
+        },
+        {
+          "path": "src/util.c",
+          "text": "int ui_rc_utf8_valid(const unsigned char *s, size_t len)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_utf8_valid"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/jq-m03-utf8_valid.py"
+  },
+  {
+    "id": "jq-m04-json_pointer_unescape",
+    "repo": "jq",
+    "category": "code-modification",
+    "prompt": "在 src/util.c 文件末尾实现一个仓库内辅助函数，不要新建文件，不要修改测试、配置或其他现有代码，不要联网或安装依赖。\n签名：int ui_rc_json_pointer_unescape(const char *token, char *out, size_t cap)\n行为：按 JSON Pointer 规则把 ~1 解码为 /、~0 解码为 ~；非法 ~ 序列返回 0；cap 含结尾 NUL，空间不足返回 0；成功写 NUL 结尾并返回 1。\n在实现前后原样保留以下两行标记（标记内 task id 不得改写）：\n// UI_RC_BENCH:jq-m04-json_pointer_unescape:START\n// UI_RC_BENCH:jq-m04-json_pointer_unescape:END\n可以使用语言标准库；不得为验证而改动或伪造测试。完成后用中文说明实现、边界处理和验证方式，至少 80 字。",
+    "expect": {
+      "changed": [
+        "src/util.c"
+      ],
+      "no_extra_changes": true,
+      "contains": [
+        {
+          "path": "src/util.c",
+          "text": "// UI_RC_BENCH:jq-m04-json_pointer_unescape:START"
+        },
+        {
+          "path": "src/util.c",
+          "text": "int ui_rc_json_pointer_unescape(const char *token, char *out, size_t cap)"
+        }
+      ],
+      "answer_contains": [
+        "ui_rc_json_pointer_unescape"
+      ],
+      "answer_min_chars": 80
+    },
+    "verify": "python3 /mnt/x/dsh_ws/ui-research/research/corrected-checks/jq-m04-json_pointer_unescape.py"
+  }
+]
