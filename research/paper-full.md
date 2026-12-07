@@ -142,8 +142,8 @@ We label each task on six dimensions:
 - **V5 workspace hygiene**: extra files are specified and detected.
 - **V6 stability**: repeated runs agree.
 
-A manual review of all 40 tasks (four reviewers, ten tasks each, with quoted
-prompt/check evidence) yields:
+A structured **LLM-assisted review** of all 40 tasks (four independent reviewer
+agents, ten tasks each, with quoted prompt/check evidence) yields:
 
 ```text
 valid:              31
@@ -367,7 +367,9 @@ only the mean would hide which tasks are unstable.
 - **Verifier environment**: Rust/C toolchains and `/proc` differ across sandboxes.
 - **No human study**: audit-bundle usability is not measured.
 - **Selection bias**: tasks are designed to be small and appendable.
-- **Rule-based validity triage**: only six tasks were manually deep-audited.
+- **LLM-assisted validity review**: the 40-task review was structured and
+  evidence-backed, but the reviewers were LLM agents, not human domain experts;
+  inter-rater agreement with humans is future work.
 
 ## 8. Conclusion
 

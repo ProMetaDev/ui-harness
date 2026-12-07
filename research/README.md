@@ -116,7 +116,7 @@ status:     39/49
 taskVerify: 45/49
 ```
 
-### 40 条任务 validity 人工复核
+### 40 条任务 validity 结构化复核（LLM-assisted）
 
 `research/data/task_validity_reviewed.csv`（4 组 × 10 条，逐条引用 prompt/check）：
 
@@ -133,10 +133,13 @@ invalid:             1
   - `requests-m02`：Python check 只保留 FunctionDef，模块级 import 被丢弃；
   - `serde-m01`：bare rustc 无 feature cfg，可能把函数编译掉；
 - `unstable`：5 个翻转任务；
-- 其余 31 条在 40 条人工复核中判为 valid。
+- 其余 31 条在 40 条结构化复核中判为 valid。
 
 规则化 triage 仍保留在 `task_validity_full.csv`（34/5/1）；
-人工复核把 3 条降为 caveat，并把 `express-m04` 的 V1 歧义单独记出。
+结构化复核把 3 条降为 caveat，并把 `express-m04` 的 V1 歧义单独记出。
+
+> 复核由 4 个独立 LLM reviewer 完成，每条都引用 prompt/check 证据；
+> 这不是人类专家评审，论文中必须写成 LLM-assisted。
 
 自动化 V1 结构检查（`spec_checks.csv`）：
 

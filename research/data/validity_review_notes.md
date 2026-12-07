@@ -1,8 +1,9 @@
-# 40-task manual validity review
+# 40-task LLM-assisted validity review
 
-Review method: 4 groups × 10 tasks. Each reviewer read the prompt, `expect`
-JSON, and the actual check source, then assigned V1–V6 with a quoted evidence
-line. `tools/research/merge_validity.py` enforces full 40-task coverage and
+Review method: 4 groups × 10 tasks, each reviewed by an independent LLM reviewer.
+Each reviewer read the prompt, `expect` JSON, and the actual check source, then
+assigned V1–V6 with a quoted evidence line. This is structured LLM-assisted
+review, not human expert review. `tools/research/merge_validity.py` enforces full 40-task coverage and
 writes `task_validity_reviewed.csv`.
 
 ## Distribution
