@@ -207,6 +207,10 @@ Three complete runs produce 38, 37, and 40 successes. The per-task stability tab
 | stable fail | 0 |
 | flipped | 5 |
 
+Wilson 95% intervals make the instability visible: 38/40 is 95.0% [83.5, 98.6],
+37/40 is 92.5% [80.1, 97.4], and 40/40 is 100% [91.2, 100]. The intervals
+overlap; a single run cannot establish a stable 100%.
+
 ![Figure 2: task-level stability](figures/fig2-stability.svg)
 
 *Figure 2. Thirty-five tasks pass in all three final runs; five flip; none fail
@@ -237,6 +241,10 @@ serde-m04-common_char_prefix     [F, T, T]
 
 *Figure 3. Success and taskVerify for the five flipped tasks. serde-m02 has
 three taskVerify passes but only one strict success because of budget.*
+
+Across the 49 repeats, strict success is 39/49 = 79.6% [66.4, 88.5] and
+taskVerify is 45/49 = 91.8% [80.8, 96.8]. The gap is the budget/answer/workspace
+failure class, not code behavior.
 
 `serde-m02` fails twice on budget while its checker passes all three times.
 `express-m04` and `requests-m01` each have two code-failure runs out of five.
