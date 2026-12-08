@@ -20,8 +20,11 @@ all_repos = json.loads((INPUT / "all-repos.json").read_text(encoding="utf-8"))
 meta = {r["name"]: r for r in all_repos}
 
 SEEDS = [int(x) for x in os.environ.get("GPT6_SEEDS", "1,2,3").split(",") if x.strip()]
+ONLY_REPOS = [x for x in os.environ.get("GPT6_REPOS", "").split(",") if x.strip()]
 for seed in SEEDS:
     for repo in sorted(meta):
+        if ONLY_REPOS and repo not in ONLY_REPOS:
+            continue
         repo_json = INPUT / (repo + ".repos.json")
         repo_json.write_text(json.dumps([meta[repo]], ensure_ascii=False), encoding="utf-8")
         before = set((RELEASE / "bench/out").glob("run-*"))

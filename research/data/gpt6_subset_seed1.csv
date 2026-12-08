@@ -1,0 +1,11 @@
+task,repo,status,taskVerify,reason,changed,tokens,calls
+axios-m01-JoinUrlPath,axios,failed,0,model_error,0,3732,1
+cJSON-m01-json_number_valid,cJSON,failed,0,budget,1,88036,21
+click-m01-shell_quote,click,success,0,done,1,63843,6
+express-m02-EscapeRegex,express,success,0,done,1,63392,6
+flask-m01-parse_qvalue,flask,success,0,done,1,70857,8
+jq-m02-glob_match,jq,failed,0,budget,1,82981,18
+json-c-m02-pointer_unescape,json-c,failed,0,model_error,0,19200,5
+requests-m02-auth_origin,requests,success,0,done,1,88196,8
+ripgrep-m01-parse_binary_size,ripgrep,success,0,done,1,72753,6
+serde-m04-common_char_prefix,serde,success,0,done,1,92974,9

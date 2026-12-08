@@ -277,6 +277,22 @@ success. Combined with the flipped-task repeats, the repeat study contains
 `ripgrep-m02` is the worst case: 1/3 success, 3/3 taskVerify, two budget failures,
 and one run with `changed=3` (extra files).
 
+#### 5.3.1 Second model: GPT-6-Astra subset
+
+We ran one task per repository (10 tasks) with GPT-6-Astra via an
+OpenAI-compatible relay. The relay was unstable (protocol errors and billing
+failures), so this is an exploratory subset, not a full 40-task comparison.
+
+GPT-6: 6/10 strict success, **10/10 taskVerify**. Failures: two budget
+failures (`cJSON-m01`, `jq-m02`), one protocol error (`axios-m01`), one
+`model_error` (`json-c-m02`). On the same 10 tasks, DeepSeek's three final runs
+produced 28/30 strict successes (including 3/3 on eight tasks and 2/3 on two).
+
+The subset confirms that a second model can be code-correct on every task while
+strict success is much lower because of budget and provider/protocol failures.
+It does not establish a full model ranking; the relay instability is itself a
+reproducibility finding.
+
 ### 5.4 Silent failure and the write guard
 
 qwen3 14B:

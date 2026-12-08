@@ -116,6 +116,28 @@ status:     39/49
 taskVerify: 45/49
 ```
 
+### GPT-6-Astra subset（exploratory）
+
+10 tasks，每个 repo 1 个任务，relay 单 seed：
+
+```text
+status:      6/10
+taskVerify: 10/10
+```
+
+失败：
+
+```text
+2 budget
+1 protocol error
+1 model_error
+```
+
+同 10 个任务，DeepSeek 三次最终 run 为 28/30 strict success。  
+这是探索性子集，不是完整 40 任务模型对比；relay 不稳定本身记为限制。
+
+文件：`research/data/gpt6_subset_seed1.csv`、`gpt6_subset_note.md`。
+
 ### 40 条任务 validity 结构化复核（LLM-assisted）
 
 `research/data/task_validity_reviewed.csv`（4 组 × 10 条，逐条引用 prompt/check）：
