@@ -1,15 +1,25 @@
-# GPT-6-Astra seed1 partial
+# GPT-6-Astra seed1 partial (invalid as a complete seed)
 
-Stopped before the serde repo so the machine could shut down.
+The relay ran out of balance twice. The second run completed all 40 task slots,
+but many are provider errors, not model outcomes:
 
 ```text
-repos:   9/10 (serde missing)
-tasks:   36/40
-success: 28/36
-failed:  8/36
+rows:                40
+strict success:      29
+taskVerify:          38
+write_required:       1  (real model behavior)
+provider failures:   10  (fetch failed / HTTP 403 insufficient balance)
 ```
 
-Failures include relay `fetch failed` and one `write_required`; not all are
-model failures. Do not report this as a complete seed. Resume serde separately.
+The 10 provider failures are **not** model failures. This file is preserved for
+the failure taxonomy, not for a GPT-6 success-rate claim.
 
-File: `gpt6_seed1_partial.csv`
+Files:
+
+```text
+gpt6_seed1_partial40.csv
+gpt6_runs_partial_403.csv   (earlier 20-row fragment)
+```
+
+Do not put GPT-6 in the model-comparison table until the relay is stable and a
+complete seed is rerun.

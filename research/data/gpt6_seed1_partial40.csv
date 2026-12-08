@@ -35,3 +35,7 @@ seed,repo,task,status,taskVerify,reason,changed,tokens,calls
 1,ripgrep,ripgrep-m02-simple_glob_match,success,0,done,1,120135,11
 1,ripgrep,ripgrep-m03-escape_literal,success,0,done,1,69598,8
 1,ripgrep,ripgrep-m04-format_kib,success,0,done,1,61307,7
+1,serde,serde-m01-utf8_prefix,failed,0,model_error,0,11025,3
+1,serde,serde-m02-json_escape,failed,0,model_error,0,1891,0
+1,serde,serde-m03-parse_decimal_u64,failed,0,model_error,0,1891,0
+1,serde,serde-m04-common_char_prefix,success,0,done,1,34831,4
