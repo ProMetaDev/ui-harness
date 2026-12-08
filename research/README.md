@@ -1,4 +1,4 @@
-# Auditing the Auditor
+# The Checker Is Part of the Benchmark
 
 ## 研究问题
 

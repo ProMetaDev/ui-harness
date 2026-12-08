@@ -1,4 +1,4 @@
-# Auditing the Auditor
+# The Checker Is Part of the Benchmark
 
 ## Task Validity and Run-to-Run Reliability in Agentic Code-Modification Benchmarks
 
@@ -298,10 +298,16 @@ failing an expectation, and 1 budget. Only 6 of 120 fail the code checker, and
 they concentrate in `jq-m01` and the serde tasks.
 
 DeepSeek's three final runs are 115/120 strict (95.8%) and 119/120 taskVerify
-(99.2%). Wilson intervals overlap but the gap is visible. The GPT-6 result is
-**after** provider-error retries; we report both raw and merged counts, and the
-relay's protocol/billing instability is itself a reproducibility finding. This
-is not a controlled model ranking: provider and retry policy differ.
+(99.2%). Its five strict failures are three budget/step failures, one code
+failure (`express-m04`), and one extra-file failure (`ripgrep-m01`). So the
+failure mix differs: GPT-6 loses more to protocol/write-required; DeepSeek loses
+more to budget on this task set.
+
+A one-sided Fisher exact test gives p = 0.0012 for strict success
+(100/120 vs 115/120) and p = 0.060 for taskVerify (114/120 vs 119/120). We
+report these descriptively, not as a controlled model effect: the GPT-6 result
+is **after** provider-error retries and both provider and retry policy differ.
+The relay's protocol/billing instability is itself a reproducibility finding.
 
 ### 5.4 Silent failure and the write guard
 
