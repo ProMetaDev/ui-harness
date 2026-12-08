@@ -38,5 +38,15 @@ lines.append(row("stable repeats success", 26, 30))
 lines.append(row("stable repeats taskVerify", 30, 30))
 lines.append(row("all repeats success", 39, 49))
 lines.append(row("all repeats taskVerify", 45, 49))
+
+# GPT-6 three seeds (after provider-error retries) and DeepSeek final runs.
+gpt = list(csv.DictReader((DATA / "gpt6_seed123_merged.csv").open(encoding="utf-8")))
+lines += ["", "## Model comparison (40 tasks)", ""]
+lines.append(row("GPT-6 3 seeds success", sum(r["status"] == "success" for r in gpt), len(gpt)))
+lines.append(row("GPT-6 3 seeds taskVerify", sum(r["taskVerify"] == "0" for r in gpt), len(gpt)))
+final_names = {"deepseek-final-full-38", "deepseek-final-full2-37", "deepseek-final-full3-40"}
+final = [r for r in runs if r["dataset"] in final_names]
+lines.append(row("DeepSeek final runs success", sum(r["status"] == "success" for r in final), len(final)))
+lines.append(row("DeepSeek final runs taskVerify", sum(r["task_verify"] == "0" for r in final), len(final)))
 (DATA / "stats.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 print("\n".join(lines))

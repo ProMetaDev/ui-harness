@@ -116,28 +116,32 @@ status:     39/49
 taskVerify: 45/49
 ```
 
-### GPT-6-Astra full seed1
+### GPT-6-Astra 3 seeds
 
-40 tasks，relay 单 seed；首轮 29/40，协议错误任务重试后合并：
-
-```text
-status:      33/40
-taskVerify: 37/40
-```
-
-失败：
+40 tasks × 3 seeds；raw 为 29/23/18，协议错误任务重试后合并：
 
 ```text
-1 protocol error
-2 write_required
-3 code-check failures
-1 code-correct but strict failure
+seed1: 33/40 strict, 37/40 taskVerify
+seed2: 33/40 strict, 38/40 taskVerify
+seed3: 34/40 strict, 39/40 taskVerify
+total: 100/120 strict, 114/120 taskVerify
 ```
 
-DeepSeek 三次完整 final run 为 40/40、38/40、37/40。  
-GPT-6 只有单 seed，不能当稳定排名；relay 的协议/余额不稳定记为限制。
+20 个 strict failure：
 
-文件：`research/data/gpt6_seed1_merged.csv`、`gpt6_clean40_seed1.csv`、
+```text
+7 model_error
+6 write_required
+6 done (expectation failed)
+1 budget
+```
+
+只有 6/120 没过 code check，集中在 jq-m01 和 serde。
+
+DeepSeek 三次完整 final run 为 115/120 strict、119/120 taskVerify。  
+GPT-6 是重试 provider 错误后的结果；不能当完全受控排名，relay 不稳定记为限制。
+
+文件：`research/data/gpt6_seed123_merged.csv`、`gpt6_clean40_all.csv`、
 `gpt6_retry_protocol.csv`。
 
 ### 40 条任务 validity 结构化复核（LLM-assisted）

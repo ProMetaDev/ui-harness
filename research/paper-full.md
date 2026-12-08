@@ -15,9 +15,9 @@ variance. Across three complete runs of the same final configuration we observe
 none fail in all three, and five flip. Repeating the five flipped tasks 19 times
 yields 13 strict successes and 15 code-verification successes; repeating ten
 stable tasks 30 times yields 26 strict successes but 30/30 code-verification
-successes. Across 49 repeats: 39/49 strict, 45/49 taskVerify. A single GPT-6
-seed yields 33/40 strict and 37/40 taskVerify, with protocol, write-required,
-and budget failures contributing to the gap. A qwen3 14B baseline
+successes. Across 49 repeats: 39/49 strict, 45/49 taskVerify. Three GPT-6 seeds
+yield 100/120 strict and 114/120 taskVerify, with protocol, write-required, and
+budget failures contributing to the gap. A qwen3 14B baseline
 succeeds on 0/40 and leaves 13 tasks "done" with zero file changes; an audit guard
 (`--require-write`) makes that silent class an explicit failure in DeepSeek runs.
 The central finding is that task validity, budget policy, and answer formatting can
@@ -279,23 +279,29 @@ success. Combined with the flipped-task repeats, the repeat study contains
 `ripgrep-m02` is the worst case: 1/3 success, 3/3 taskVerify, two budget failures,
 and one run with `changed=3` (extra files).
 
-#### 5.3.1 Second model: GPT-6-Astra (one seed)
+#### 5.3.1 Second model: GPT-6-Astra
 
-We ran all 40 tasks once with GPT-6-Astra via an OpenAI-compatible relay.
-A first pass produced 29/40 strict, 37/40 taskVerify; seven protocol-error tasks
-were retried. The merged result is **33/40 strict, 37/40 taskVerify**.
+We ran all 40 tasks three times with GPT-6-Astra via an OpenAI-compatible relay.
+Raw strict successes were 29/40, 23/40, and 18/40; most failures were relay
+protocol errors, not code failures. We retried only `model_error` tasks with a
+higher adapter retry budget and merged those observations:
 
-Failures:
+| seed | strict success | taskVerify |
+|---|---:|---:|
+| 1 | 33/40 | 37/40 |
+| 2 | 33/40 | 38/40 |
+| 3 | 34/40 | 39/40 |
+| total | 100/120 (83.3%) | 114/120 (95.0%) |
 
-- 1 protocol error (`axios-m01`);
-- 2 `write_required` (`express-m02`, `json-c-m04`);
-- 3 code-check failures (`ripgrep-m04`, `serde-m01`, `serde-m04`);
-- 1 code-correct but strict failure (`jq-m01`).
+The 20 strict failures are 7 `model_error`, 6 `write_required`, 6 `done` but
+failing an expectation, and 1 budget. Only 6 of 120 fail the code checker, and
+they concentrate in `jq-m01` and the serde tasks.
 
-DeepSeek's three final runs on the full 40 are 40/40, 38/40, and 37/40. The
-GPT-6 gap is not only code capability: budget, protocol, and write-required
-failures contribute. This is a single GPT-6 seed, not a stable ranking; the
-relay's protocol/billing instability is itself a reproducibility finding.
+DeepSeek's three final runs are 115/120 strict (95.8%) and 119/120 taskVerify
+(99.2%). Wilson intervals overlap but the gap is visible. The GPT-6 result is
+**after** provider-error retries; we report both raw and merged counts, and the
+relay's protocol/billing instability is itself a reproducibility finding. This
+is not a controlled model ranking: provider and retry policy differ.
 
 ### 5.4 Silent failure and the write guard
 

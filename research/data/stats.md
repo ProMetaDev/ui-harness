@@ -23,3 +23,10 @@
 | stable repeats taskVerify | 30/30 | 100.0% | 88.6–100.0% |
 | all repeats success | 39/49 | 79.6% | 66.4–88.5% |
 | all repeats taskVerify | 45/49 | 91.8% | 80.8–96.8% |
+
+## Model comparison (40 tasks)
+
+| GPT-6 3 seeds success | 100/120 | 83.3% | 75.7–88.9% |
+| GPT-6 3 seeds taskVerify | 114/120 | 95.0% | 89.5–97.7% |
+| DeepSeek final runs success | 115/120 | 95.8% | 90.6–98.2% |
+| DeepSeek final runs taskVerify | 119/120 | 99.2% | 95.4–99.9% |
