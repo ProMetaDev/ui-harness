@@ -2,10 +2,11 @@
 """Collect GPT-6 per-repo reports into one CSV."""
 import csv
 import json
+import os
 from pathlib import Path
 
-ROOT = Path("/home/fairy/gpt6-runs")
-OUT = Path("/mnt/x/dsh_ws/ui-research/research/data/gpt6_runs.csv")
+ROOT = Path(os.environ.get("GPT6_ROOT", "/home/fairy/gpt6-runs"))
+OUT = Path(os.environ.get("GPT6_CSV", "/mnt/x/dsh_ws/ui-research/research/data/gpt6_runs.csv"))
 rows = []
 for report in sorted(ROOT.glob("seed*/**/report.json")):
     seed = report.relative_to(ROOT).parts[0].replace("seed", "")

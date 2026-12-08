@@ -12,7 +12,7 @@ RELEASE = Path("/mnt/x/dsh_ws/ui-release-v040")
 BENCH = RELEASE / "tools/bench_repos.py"
 UI = "/home/fairy/ui-release040-target/release/ui"
 INPUT = Path("/home/fairy/gpt6-input")
-OUT = Path("/home/fairy/gpt6-runs")
+OUT = Path(os.environ.get("GPT6_OUT", "/home/fairy/gpt6-runs"))
 OUT.mkdir(parents=True, exist_ok=True)
 ROWS = OUT / "gpt6-runs.csv"
 ALL_ROWS = []

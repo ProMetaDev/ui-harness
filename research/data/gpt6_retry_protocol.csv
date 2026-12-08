@@ -1,0 +1,8 @@
+seed,repo,task,status,taskVerify,reason,changed,tokens,calls
+1,axios,axios-m01-JoinUrlPath,failed,0,model_error,1,31954,9
+1,jq,jq-m01-parse_i64_decimal,failed,1,done,1,129899,14
+1,jq,jq-m02-glob_match,success,0,done,1,112507,12
+1,jq,jq-m03-utf8_valid,success,0,done,1,166061,13
+1,json-c,json-c-m04-ascii_case_equal,failed,0,write_required,0,28363,4
+1,ripgrep,ripgrep-m02-simple_glob_match,success,0,done,1,105308,10
+1,ripgrep,ripgrep-m03-escape_literal,success,0,done,1,118831,11
