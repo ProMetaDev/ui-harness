@@ -1226,6 +1226,44 @@ mod tests {
     }
 
     #[test]
+    fn grep_single_file_returns_match() {
+        let c = ctx();
+        fs::write(
+            c.workspace.join("README.md"),
+            "line1\nline2\nline3\nline4\nthis project pins urllib3>=1.26,<3\n",
+        )
+        .unwrap();
+        let tools = registry();
+        let r = (find(&tools, "grep").unwrap().run)(
+            &Json::obj(vec![
+                ("pattern", Json::from("urllib3")),
+                ("path", Json::from("README.md")),
+            ]),
+            &c,
+        );
+        assert!(r.ok, "grep 单文件应成功：{:?}", r.error);
+        assert!(
+            r.content.contains("README.md:5:this project pins urllib3"),
+            "grep 单文件命中被丢弃：{}",
+            r.content
+        );
+        let body = literal_search(
+            &c.workspace,
+            &c.workspace.join("README.md"),
+            "urllib3",
+            None,
+            false,
+            10,
+        )
+        .unwrap();
+        assert!(
+            body.contains("README.md:5:this project pins urllib3"),
+            "literal_search 单文件命中被丢弃：{}",
+            body
+        );
+    }
+
+    #[test]
     fn writes_then_reads_then_edits() {
         let c = ctx();
         let tools = registry();
@@ -2266,7 +2304,9 @@ fn run_grep(args: &Json, ctx: &Ctx) -> ToolResult {
 
     // 用系统 GNU grep：支持 POSIX ERE 正则，零依赖。找不到就退化成字面匹配。
     let mut cmd = std::process::Command::new("grep");
-    cmd.arg("-rEn").arg("--binary-files=without-match");
+    // `-H`：单文件路径时 GNU grep 默认不输出文件名（只有 `5:...`），
+    // grep_line_is_hidden 认不出路径会 fail-closed，整行被误丢。
+    cmd.arg("-rHn").arg("--binary-files=without-match");
     // 受保护目录的清单只有一份（`.ui` / `.git` / `secrets` 都在里面）；
     // `--exclude-dir` 只对递归发现的目录生效，所以上面还要单独检查
     // path 指向目录本身的调用。
@@ -2326,9 +2366,10 @@ fn run_grep(args: &Json, ctx: &Ctx) -> ToolResult {
     }
     let code = out.status.as_ref().and_then(|s| s.code());
     // 读侧沙箱会把敏感文件遮成 000；GNU grep 递归碰到它们时可能边输出正常
-    // 命中边返回 2。只有 stderr 全部是 Permission denied 才按部分结果处理，
-    // 正则错误、I/O 错误等仍旧失败，不把真实故障静默掉。
+    // 命中边返回 2。只有**目录递归**且 stderr 全部是 Permission denied 才按
+    // 部分结果处理；单文件路径被拒是真实故障，不能折成“无匹配”。
     let masked_permission_denied = code == Some(2)
+        && root.is_dir()
         && !out.stderr.is_empty()
         && out
             .stderr
@@ -2451,15 +2492,34 @@ fn literal_search(
             }
         }
     }
-    walk(
-        workspace,
-        root,
-        &needle,
-        ignore_case,
-        include,
-        &mut hits,
-        max_hits,
-    );
+    // 单文件路径不能走 walk（read_dir(file) 必失败，等于静默无匹配）。
+    if root.is_file() {
+        if let Ok(text) = std::fs::read_to_string(root) {
+            for (i, line) in text.lines().enumerate() {
+                let hay = if ignore_case {
+                    line.to_lowercase()
+                } else {
+                    line.to_string()
+                };
+                if hay.contains(&needle) {
+                    hits.push(format!("{}:{}:{}", root.display(), i + 1, line.trim_end()));
+                    if hits.len() >= max_hits {
+                        break;
+                    }
+                }
+            }
+        }
+    } else {
+        walk(
+            workspace,
+            root,
+            &needle,
+            ignore_case,
+            include,
+            &mut hits,
+            max_hits,
+        );
+    }
     if hits.is_empty() {
         Ok("（无匹配）".to_string())
     } else {
