@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10 分钟任务评审 · UI Harness</title>
+<style>
+  :root{
+    --bg:#f4f6f8; --card:#fff; --ink:#17202a; --muted:#68737d;
+    --line:#e3e8ec; --accent:#2e7d4f; --accent-2:#e8f3ec;
+    --warn:#b26a00; --blue:#2f5f9e;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:linear-gradient(180deg,#eef3f1 0,#f6f7f8 260px,#f6f7f8 100%);
+    color:var(--ink); font:16px/1.65 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  .wrap{max-width:880px; margin:0 auto; padding:28px 18px 60px}
+  .brand{display:flex; align-items:center; gap:10px; margin-bottom:18px; color:var(--muted); font-size:13px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:16px; box-shadow:0 8px 30px rgba(23,32,42,.06); padding:26px}
+  h1{font-size:26px; line-height:1.3; margin:0 0 10px}
+  h2{font-size:18px; margin:0 0 10px}
+  p{margin:8px 0}
+  .lead{color:var(--muted); font-size:15px}
+  .pill{display:inline-block; background:var(--accent-2); color:var(--accent); border-radius:999px; padding:3px 10px; font-size:12px; font-weight:600; margin-right:6px}
+  .meta{display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 0}
+  .progress{height:8px; background:#edf0f2; border-radius:999px; overflow:hidden; margin:18px 0 6px}
+  .progress > i{display:block; height:100%; width:0; background:linear-gradient(90deg,#2e7d4f,#5aa06f); transition:width .25s}
+  .step{color:var(--muted); font-size:12px; display:flex; justify-content:space-between}
+  .case-title{font-size:20px; margin:6px 0 2px}
+  .case-sub{color:var(--muted); font-size:13px; margin-bottom:14px}
+  .box{background:#fafbfc; border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:12px 0}
+  .box h3{font-size:13px; color:var(--muted); letter-spacing:.02em; margin:0 0 6px; text-transform:uppercase}
+  pre{white-space:pre-wrap; word-break:break-word; background:#f2f5f4; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace; margin:8px 0}
+  code{background:#eef2f0; border-radius:4px; padding:1px 5px; font:13px ui-monospace,SFMono-Regular,Consolas,monospace}
+  .q{margin:18px 0 0}
+  .q .label{font-weight:600; margin-bottom:8px}
+  .row{display:flex; flex-wrap:wrap; gap:8px}
+  .choice{border:1px solid var(--line); background:#fff; border-radius:10px; padding:9px 13px; cursor:pointer; font:inherit; color:var(--ink)}
+  .choice:hover{border-color:#b9c7c0; background:#f8fbf9}
+  .choice.sel{background:var(--accent-2); border-color:var(--accent); color:#1f5b39; font-weight:600}
+  .scale{min-width:44px}
+  textarea{width:100%; min-height:70px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; resize:vertical; background:#fff}
+  .nav{display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:22px}
+  .btn{border:0; border-radius:10px; padding:12px 18px; font:inherit; font-weight:600; cursor:pointer}
+  .primary{background:var(--accent); color:#fff}
+  .primary:disabled{opacity:.45; cursor:not-allowed}
+  .ghost{background:#fff; border:1px solid var(--line); color:var(--ink)}
+  .hint{color:var(--muted); font-size:12px}
+  .name{width:100%; border:1px solid var(--line); border-radius:10px; padding:11px 13px; font:inherit; margin-top:8px}
+  .result{display:none}
+  .result.show{display:block}
+  .summary{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:16px 0}
+  .stat{background:#fafbfc; border:1px solid var(--line); border-radius:12px; padding:12px}
+  .stat b{display:block; font-size:22px}
+  .stat span{color:var(--muted); font-size:12px}
+  .done{background:#e8f3ec; border:1px solid #c9e3d2; color:#1f5b39; border-radius:12px; padding:14px 16px; margin:14px 0}
+  .footer{color:var(--muted); font-size:12px; text-align:center; margin-top:18px}
+  .hidden{display:none!important}
+  @media (max-width:560px){
+    .wrap{padding:16px 12px 44px}
+    .card{padding:18px; border-radius:14px}
+    h1{font-size:22px}
+    .summary{grid-template-columns:1fr}
+    .nav{position:sticky; bottom:0; background:rgba(246,247,248,.92); backdrop-filter:blur(6px); padding:10px 0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><span class="dot"></span> UI Harness · human clarity review</div>
+
+  <section id="intro" class="card">
+    <span class="pill">10 分钟</span><span class="pill">不需要代码</span>
+    <h1>帮我看 5 个小任务，判断“要求说得清不清楚”</h1>
+    <p class="lead">这不是考试，没有标准答案。你只需要读中文，点选项。</p>
+
+    <div class="box">
+      <h3>你会看到什么</h3>
+      <p>每个 case 有两段：<b>任务要求</b> 和 <b>验收示例</b>。然后回答 3 个问题：</p>
+      <p>1）要求清楚吗？&nbsp; 2）要求和示例一致吗？&nbsp; 3）只看要求能不能判断实现对不对？</p>
+    </div>
+
+    <div class="box">
+      <h3>不会发生什么</h3>
+      <p>不看代码、不执行程序、不需要安装。答案只保存在你自己的浏览器里，最后下载一个 CSV 发回即可。</p>
+    </div>
+
+    <p class="label" style="font-weight:600;margin-top:16px">你的名字（可留空）</p>
+    <input id="name" class="name" maxlength="40" placeholder="例如：小王 / Wang">
+    <div class="nav">
+      <span class="hint">5 个 case · 大约 10 分钟</span>
+      <button class="btn primary" id="start">开始</button>
+    </div>
+  </section>
+
+  <section id="quiz" class="card hidden">
+    <div class="progress"><i id="bar"></i></div>
+    <div class="step"><span id="stepText">Case 1 / 5</span><span id="pct">0%</span></div>
+
+    <div id="caseBody"></div>
+
+    <div class="nav">
+      <button class="btn ghost" id="prev">上一题</button>
+      <span class="hint" id="hint">请先答完 3 个问题</span>
+      <button class="btn primary" id="next" disabled>下一题</button>
+    </div>
+  </section>
+
+  <section id="result" class="card result">
+    <h2>完成了，谢谢你</h2>
+    <p class="lead">下面是本次结果。下载 CSV 发回即可；没有上传到任何服务器。</p>
+    <div class="summary">
+      <div class="stat"><b id="sumClear">-</b><span>平均清晰度</span></div>
+      <div class="stat"><b id="sumMatch">-</b><span>要求/示例一致</span></div>
+      <div class="stat"><b id="sumVerify">-</b><span>可判断实现</span></div>
+    </div>
+    <div class="done" id="doneMsg"></div>
+    <div class="nav">
+      <button class="btn ghost" id="back">修改答案</button>
+      <button class="btn primary" id="download">下载 CSV</button>
+    </div>
+    <p class="hint" style="margin-top:12px">文件名会自动带上你的名字；直接把这个 CSV 发回即可。</p>
+  </section>
+
+  <div class="footer">UI Harness · 本页不收集数据 · 全部在本地浏览器完成</div>
+</div>
+
+<script>
+const CASES = [
+  {
+    id: "click-m01",
+    title: "Case 1 · shell 空字符串",
+    sub: "任务要求 vs 验收示例",
+    requirement: [
+      "实现一个函数，把字符串转成 shell 单引号字面量。",
+      "要求里写：空字符串返回 <code>\"\"</code>（两个双引号）。"
+    ],
+    examples: [
+      "验收示例：空字符串应该返回 <code>''</code>（两个单引号）。"
+    ]
+  },
+  {
+    id: "express-m04",
+    title: "Case 2 · -1 到底怎么处理",
+    sub: "文字规则里出现了两种可能",
+    requirement: [
+      "字符串按逗号分隔。每一项：",
+      "• 如果是纯数字，且在 1..65535，转成数字；",
+      "• 如果不是纯数字，转成小写字符串；",
+      "• 同时要求：拒绝负号。"
+    ],
+    examples: [
+      "验收示例：输入 <code>-1</code>，要求返回 <code>null</code>（拒绝）。"
+    ]
+  },
+  {
+    id: "flask-m03",
+    title: "Case 3 · constant-time 比较",
+    sub: "要求写了实现方式，示例只验结果",
+    requirement: [
+      "比较两个字节串是否相等。要求：",
+      "• 先比较长度；",
+      "• 长度相同后，用逐字节 XOR 累加，<b>不要用普通 <code>==</code> 直接比较</b>；",
+      "• 目的是避免短路比较。"
+    ],
+    examples: [
+      "验收示例：只检查函数对几组输入的返回结果：相等返回 true，不等返回 false。"
+    ]
+  },
+  {
+    id: "requests-m02",
+    title: "Case 4 · 函数必须自包含吗",
+    sub: "要求说用 urllib.parse，验收不带文件顶部 import",
+    requirement: [
+      "实现一个 URL 解析函数，要求“使用 <code>urllib.parse</code>”。",
+      "没有说函数必须自包含。"
+    ],
+    examples: [
+      "验收方式：只执行目标函数本身；文件顶部的 <code>import</code> 不会被带进去。"
+    ]
+  },
+  {
+    id: "axios-m01",
+    title: "Case 5 · URL 拼接（对照）",
+    sub: "一个正常的 case",
+    requirement: [
+      "去掉 base 末尾连续的 <code>/</code>，去掉 path 开头连续的 <code>/</code>，用单个 <code>/</code> 连接。",
+      "任何一侧为空时，返回另一侧处理后的结果；两者都空返回空字符串。"
+    ],
+    examples: [
+      "<code>(\"http://a///\", \"///v1//\")</code> → <code>\"http://a/v1//\"</code>",
+      "<code>(\"\", \"/v1\")</code> → <code>\"v1\"</code>",
+      "<code>(\"http://a/\", \"\")</code> → <code>\"http://a\"</code>",
+      "<code>(\"\", \"\")</code> → <code>\"\"</code>"
+    ]
+  }
+];
+
+const state = {
+  name: "",
+  i: 0,
+  answers: {}
+};
+const KEY = "ui-harness-human-preview-v1";
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d && d.answers) {
+      state.name = d.name || "";
+      state.i = Number.isInteger(d.i) ? d.i : 0;
+      state.answers = d.answers;
+    }
+  } catch (_) {}
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {}
+}
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+function answerFor(id) {
+  if (!state.answers[id]) state.answers[id] = { clear:"", match:"", verify:"", comment:"" };
+  return state.answers[id];
+}
+function isComplete(a) { return a && a.clear && a.match && a.verify; }
+
+function render() {
+  const c = CASES[state.i];
+  const a = answerFor(c.id);
+  document.getElementById("stepText").textContent = "Case " + (state.i + 1) + " / " + CASES.length;
+  const pct = Math.round(((state.i + 1) / CASES.length) * 100);
+  document.getElementById("bar").style.width = pct + "%";
+  document.getElementById("pct").textContent = pct + "%";
+
+  const req = c.requirement.map(p => "<p>" + p + "</p>").join("");
+  const ex = c.examples.map(p => "<pre>" + p + "</pre>").join("");
+  document.getElementById("caseBody").innerHTML = `
+    <div class="case-title">${esc(c.title)}</div>
+    <div class="case-sub">${esc(c.sub)}</div>
+    <div class="box"><h3>任务要求</h3>${req}</div>
+    <div class="box"><h3>验收示例</h3>${ex}</div>
+
+    <div class="q">
+      <div class="label">1. 这段要求清楚吗？</div>
+      <div class="row" data-key="clear">
+        ${[1,2,3,4,5].map(n => `<button class="choice scale ${a.clear==n?'sel':''}" data-value="${n}">${n}</button>`).join("")}
+      </div>
+    </div>
+    <div class="q">
+      <div class="label">2. 要求和验收示例一致吗？</div>
+      <div class="row" data-key="match">
+        ${["yes","no","unsure"].map(v => `<button class="choice ${a.match===v?'sel':''}" data-value="${v}">${v === 'yes' ? '一致' : v === 'no' ? '不一致' : '不确定'}</button>`).join("")}
+      </div>
+    </div>
+    <div class="q">
+      <div class="label">3. 只看要求，能判断实现对不对吗？</div>
+      <div class="row" data-key="verify">
+        ${["yes","no","unsure"].map(v => `<button class="choice ${a.verify===v?'sel':''}" data-value="${v}">${v === 'yes' ? '能' : v === 'no' ? '不能' : '不确定'}</button>`).join("")}
+      </div>
+    </div>
+    <div class="q">
+      <div class="label">补充说明（可留空）</div>
+      <textarea id="comment" placeholder="哪里不清楚？一句话即可">${esc(a.comment || "")}</textarea>
+    </div>
+  `;
+  document.getElementById("caseBody").querySelectorAll(".row").forEach(row => {
+    row.addEventListener("click", ev => {
+      const btn = ev.target.closest("button[data-value]");
+      if (!btn) return;
+      const key = row.dataset.key;
+      answerFor(c.id)[key] = btn.dataset.value;
+      row.querySelectorAll("button").forEach(b => b.classList.remove("sel"));
+      btn.classList.add("sel");
+      save();
+      updateNav();
+    });
+  });
+  document.getElementById("comment").addEventListener("input", ev => {
+    answerFor(c.id).comment = ev.target.value;
+    save();
+  });
+  updateNav();
+}
+
+function updateNav() {
+  const a = answerFor(CASES[state.i].id);
+  const ok = isComplete(a);
+  document.getElementById("next").disabled = !ok;
+  document.getElementById("hint").textContent = ok ? "可以继续" : "请先答完 3 个问题";
+  document.getElementById("next").textContent = state.i === CASES.length - 1 ? "查看结果" : "下一题";
+}
+
+function showResult() {
+  document.getElementById("quiz").classList.add("hidden");
+  document.getElementById("result").classList.add("show");
+  const vals = CASES.map(c => answerFor(c.id));
+  const avg = (vals.reduce((s,a) => s + Number(a.clear), 0) / vals.length).toFixed(1);
+  const matchYes = vals.filter(a => a.match === "yes").length;
+  const verifyYes = vals.filter(a => a.verify === "yes").length;
+  document.getElementById("sumClear").textContent = avg + " / 5";
+  document.getElementById("sumMatch").textContent = matchYes + " / 5";
+  document.getElementById("sumVerify").textContent = verifyYes + " / 5";
+  const name = state.name.trim() || "anonymous";
+  document.getElementById("doneMsg").textContent = "已记录 " + CASES.length + " 个 case。下载 CSV 后发回给邀请你的人即可。";
+  document.getElementById("download").onclick = () => downloadCSV(name);
+}
+
+function csvCell(v) {
+  const s = String(v == null ? "" : v);
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function downloadCSV(name) {
+  const header = ["reviewer_id","case_id","prompt_clear_1_5","examples_match","requirement_verifiable","comments"];
+  const lines = [header.map(csvCell).join(",")];
+  CASES.forEach(c => {
+    const a = answerFor(c.id);
+    lines.push([name, c.id, a.clear, a.match, a.verify, a.comment || ""].map(csvCell).join(","));
+  });
+  const csv = "\uFEFF" + lines.join("\r\n") + "\r\n";
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "review_form_" + name.replace(/[^\w\u4e00-\u9fa5.-]+/g, "_") + ".csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function start() {
+  state.name = document.getElementById("name").value || "";
+  state.i = 0;
+  state.answers = {};
+  save();
+  document.getElementById("intro").classList.add("hidden");
+  document.getElementById("quiz").classList.remove("hidden");
+  render();
+}
+
+document.getElementById("start").addEventListener("click", start);
+document.getElementById("next").addEventListener("click", () => {
+  if (state.i < CASES.length - 1) {
+    state.i++;
+    save();
+    render();
+  } else {
+    showResult();
+  }
+});
+document.getElementById("prev").addEventListener("click", () => {
+  if (state.i > 0) { state.i--; save(); render(); }
+});
+document.getElementById("back").addEventListener("click", () => {
+  document.getElementById("result").classList.remove("show");
+  document.getElementById("quiz").classList.remove("hidden");
+  render();
+});
+
+load();
+if (state.answers && Object.keys(state.answers).length === CASES.length) {
+  // keep intro; user can start over
+}
+</script>
+</body>
+</html>
