@@ -7,16 +7,19 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ---
 
-> **当前版本 0.4.0 RC：编辑闭环已收口，但尚未 tag。**
+> **当前版本 0.4.1 hotfix：编辑闭环 + 单文件 grep 修复，尚未 tag。**
 > 0.4.0 新增 `ui run --require-write`，并收紧了编辑闭环与评测口径；
-> 按 `docs/34` 的规则，这是 `0.MINOR` 语义变更。
-> 0.3.0 仍是最近一个公开 tag（`eea034d`）；0.4.0 的 24h soak 跑完后才会 tag。
+> 0.4.1 修复 `grep(path=<单个文件>)` 命中被静默丢弃的缺陷（见 [docs/61](docs/61-v0.4.1.md)）。
+> 0.3.0 仍是最近一个公开 tag（`eea034d`）；0.4.1 的 24h soak 跑完后才会 tag。
 > 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
 > 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
 
-## 当前状态（2026-12-06）
+## 当前状态（2026-12-11）
 
-- **0.4.0 RC（release/v0.4.0）**：`--require-write` 拒绝零写完成；核心 prompt 1–11
+- **0.4.1 hotfix（release/v0.4.0）**：修复单文件 `grep` 命中被静默丢弃；
+  新增 `grep_single_file_returns_match` 回归；`tools/test.sh` 全绿。
+  24h soak 需要按 0.4.1 重跑。见 [docs/61](docs/61-v0.4.1.md)。
+- **0.4.0（release/v0.4.0）**：`--require-write` 拒绝零写完成；核心 prompt 1–11
   覆盖签名/标记、回答格式、未定义符号、临时文件、cfg 门控与边界处理；
   benchmark 支持任务级 `max_steps`/`max_tokens`、额外文件判定与任务级证据归档。
   10 仓库 × 40 modify 三次单跑为 **38/40、37/40、40/40**；最终单次
@@ -85,7 +88,7 @@ bash tools/debug.sh       # 门禁：构建 + 端到端 + 攻击场景 + 跨平�
 
 ```
 $ ui --version
-ui 0.4.0 (commit 854e39b, built 2026-12-06)
+ui 0.4.1 (commit b754349, built 2026-12-11)
 ```
 
 网页端（四个工作台：对话 / 工作区 / 能力 / 实验室）：

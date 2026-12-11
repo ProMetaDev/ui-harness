@@ -1,5 +1,15 @@
 # Worklog
 
+## 2026-12-11 · 0.4.1 grep 单文件 hotfix
+
+- 修复 `grep(path=<单个文件>)` 命中被静默丢弃：GNU grep 单文件默认输出
+  `5:...`（无文件名），`grep_line_is_hidden` fail-closed 把整行丢掉；
+  现在强制 `-H` 输出 `README.md:5:...`。
+- `literal_search` 的 fallback 支持单文件；单文件 `Permission denied`
+  不再折成“无匹配”。
+- 新增 `grep_single_file_returns_match` 回归；`tools/test.sh` 全绿。
+- 0.4.0 的 soak 二进制不含此修复，需要按 0.4.1 重跑。
+
 ## 2026-12-05 · 0.4.0 编辑闭环与可审计 Skill
 
 - `ui run --require-write`：修改类任务零成功写入时以 `write_required` 结束、退出非零；
