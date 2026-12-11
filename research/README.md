@@ -144,6 +144,28 @@ GPT-6 是重试 provider 错误后的结果；不能当完全受控排名，rela
 文件：`research/data/gpt6_seed123_merged.csv`、`gpt6_clean40_all.csv`、
 `gpt6_retry_protocol.csv`。
 
+### v2 corrected set 与 provider 漂移
+
+v2 三 seeds（DeepSeek）：
+
+```text
+status:      74/120
+taskVerify: 113/120
+```
+
+同 provider 的 v1 控制组（1 seed）：
+
+```text
+status:      28/40
+taskVerify: 38/40
+```
+
+历史 v1 三次 final run 是 115/120、119/120。  
+所以 v2 的下降主要来自 **provider/模型会话漂移**，不能归因于 correction；
+v2 需要在稳定 provider 窗口重跑。
+
+文件：`research/data/v2_deepseek_seed123.csv`、`v1_control_seed1.csv`。
+
 ### 40 条任务 validity 结构化复核（LLM-assisted）
 
 `research/data/task_validity_reviewed.csv`（4 组 × 10 条，逐条引用 prompt/check）：

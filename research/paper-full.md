@@ -17,7 +17,9 @@ yields 13 strict successes and 15 code-verification successes; repeating ten
 stable tasks 30 times yields 26 strict successes but 30/30 code-verification
 successes. Across 49 repeats: 39/49 strict, 45/49 taskVerify. Three GPT-6 seeds
 yield 100/120 strict and 114/120 taskVerify, with protocol, write-required, and
-budget failures contributing to the gap. A qwen3 14B baseline
+budget failures contributing to the gap. A corrected v2 set scores 74/120, but
+a same-provider v1 control also drops to 28/40; the difference is provider drift,
+not the correction. A qwen3 14B baseline
 succeeds on 0/40 and leaves 13 tasks "done" with zero file changes; an audit guard
 (`--require-write`) makes that silent class an explicit failure in DeepSeek runs.
 The central finding is that task validity, budget policy, and answer formatting can
@@ -308,6 +310,24 @@ A one-sided Fisher exact test gives p = 0.0012 for strict success
 report these descriptively, not as a controlled model effect: the GPT-6 result
 is **after** provider-error retries and both provider and retry policy differ.
 The relay's protocol/billing instability is itself a reproducibility finding.
+
+#### 5.3.2 Corrected v2 and provider drift
+
+We built a construct-valid v2 set (Section 4.2.1) and ran it with DeepSeek for
+three seeds: **74/120 strict (61.7%) and 113/120 taskVerify (94.2%)**. That is
+far below the historical v1 result of 115/120 and 119/120.
+
+To separate a task-set effect from provider drift, we reran the **original v1
+tasks** with the same current provider, one seed: **28/40 strict (70%) and
+38/40 taskVerify (95%)**. The historical v1 runs were 40/40, 38/40, and 37/40
+strict. The same tasks therefore lost roughly 20 strict points between the
+historical and current provider sessions.
+
+We do **not** attribute the v2 drop to the corrections. The corrected checks
+change a few task semantics, but the v1 control drops in the same direction.
+The honest reading is that provider/model behavior changed between sessions;
+v2 must be rerun in a stable provider window before claiming improvement. This
+is a reproducibility finding, not a model ranking.
 
 ### 5.4 Silent failure and the write guard
 
