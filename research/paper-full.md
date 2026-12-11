@@ -317,6 +317,13 @@ We built a construct-valid v2 set (Section 4.2.1) and ran it with DeepSeek for
 three seeds: **74/120 strict (61.7%) and 113/120 taskVerify (94.2%)**. That is
 far below the historical v1 result of 115/120 and 119/120.
 
+| v2 seed | strict | taskVerify |
+|---|---:|---:|
+| 1 | 22/40 | 37/40 |
+| 2 | 25/40 | 37/40 |
+| 3 | 27/40 | 39/40 |
+| total | 74/120 | 113/120 |
+
 To separate a task-set effect from provider drift, we reran the **original v1
 tasks** with the same current provider, one seed: **28/40 strict (70%) and
 38/40 taskVerify (95%)**. The historical v1 runs were 40/40, 38/40, and 37/40
@@ -446,12 +453,22 @@ only the mean would hide which tasks are unstable.
 - **LLM-assisted validity review**: the 40-task review was structured and
   evidence-backed, but the reviewers were LLM agents, not human domain experts;
   inter-rater agreement with humans is future work.
+- **Tool visibility bug**: 0.4.0's `grep(path=<single file>)` dropped matches
+  because GNU grep omits the filename for a single file and the result filter
+  failed closed. It is fixed in 0.4.1 and has a regression test. Historical runs
+  that queried a single file can under-report available context; this is a
+  harness limitation, not a model failure.
+- **Provider drift**: the v1 control and v2 runs happened in different provider
+  sessions; the same v1 tasks lost about 20 strict points. Cross-session
+  comparisons are therefore descriptive, not causal.
 
 ## 8. Conclusion
 
 The headline of an agentic code benchmark is not a stable property of the model
 alone. On our suite, task validity, budget policy, answer checks, workspace hygiene,
 and run-to-run variance account for a meaningful part of the observed failures.
+A corrected task set cannot be evaluated across provider drift without a
+same-provider control: our v1 control dropped in the same direction as v2.
 Audit-first harnesses can make these failure modes explicit, but only if evaluation
 reports them separately. We release the run inventory, task table, validity rubric,
 and repeat results to make this kind of audit reproducible.
