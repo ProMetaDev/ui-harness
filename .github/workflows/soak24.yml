@@ -1,0 +1,140 @@
+name: soak24
+
+# 24h active soak in five 4h48m chunks (5 x 17280s = 86400s).
+# GitHub-hosted jobs are limited to 6h. Each chunk sends SIGTERM, so
+# soak_long.sh writes phase=interrupted; the next job resumes from a tar
+# artifact containing workspace + state + log.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["release/v0.4.0"]
+    paths: [".github/soak-trigger"]
+
+concurrency:
+  group: soak24-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  soak-1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build 0.4.1 CLI
+        run: cargo build --release -p ui-cli --offline
+      - name: Prepare chunk
+        run: |
+          set -eu
+          mkdir -p /tmp/soak/tools /tmp/soak/fixtures
+          cp tools/soak_long.sh tools/env.sh tools/soak_status.sh /tmp/soak/tools/
+          cp .github/soak-chunk.sh /tmp/soak/tools/
+          cp fixtures/mock.json /tmp/soak/fixtures/
+          cp target/release/ui /tmp/soak/ui
+          chmod +x /tmp/soak/ui /tmp/soak/tools/*.sh
+          /tmp/soak/ui --version
+      - name: Run chunk 1
+        run: bash /tmp/soak/tools/soak-chunk.sh
+      - name: Upload state 1
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soak-state-1
+          path: /tmp/soak-state.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  soak-2:
+    needs: soak-1
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Download state 1
+        uses: actions/download-artifact@v4
+        with:
+          name: soak-state-1
+          path: /tmp
+      - name: Extract state 1
+        run: tar -C /tmp -xzf /tmp/soak-state.tar.gz
+      - name: Run chunk 2
+        run: bash /tmp/soak/tools/soak-chunk.sh resume
+      - name: Upload state 2
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soak-state-2
+          path: /tmp/soak-state.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  soak-3:
+    needs: soak-2
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Download state 2
+        uses: actions/download-artifact@v4
+        with:
+          name: soak-state-2
+          path: /tmp
+      - name: Extract state 2
+        run: tar -C /tmp -xzf /tmp/soak-state.tar.gz
+      - name: Run chunk 3
+        run: bash /tmp/soak/tools/soak-chunk.sh resume
+      - name: Upload state 3
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soak-state-3
+          path: /tmp/soak-state.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  soak-4:
+    needs: soak-3
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Download state 3
+        uses: actions/download-artifact@v4
+        with:
+          name: soak-state-3
+          path: /tmp
+      - name: Extract state 3
+        run: tar -C /tmp -xzf /tmp/soak-state.tar.gz
+      - name: Run chunk 4
+        run: bash /tmp/soak/tools/soak-chunk.sh resume
+      - name: Upload state 4
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soak-state-4
+          path: /tmp/soak-state.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  soak-5:
+    needs: soak-4
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Download state 4
+        uses: actions/download-artifact@v4
+        with:
+          name: soak-state-4
+          path: /tmp
+      - name: Extract state 4
+        run: tar -C /tmp -xzf /tmp/soak-state.tar.gz
+      - name: Run chunk 5
+        run: bash /tmp/soak/tools/soak-chunk.sh resume
+      - name: Upload final state
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soak-state-5-final
+          path: /tmp/soak-state.tar.gz
+          if-no-files-found: error
+          retention-days: 14
