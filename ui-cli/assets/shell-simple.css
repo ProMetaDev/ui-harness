@@ -1,0 +1,235 @@
+/* Professional user shell. Scoped to html[data-user="1"].
+   Reuses the existing chat page and API; hides developer surfaces only. */
+html[data-user="1"] {
+  --simple-bg: var(--bg, #f7f7f5);
+  --simple-panel: var(--panel, #ffffff);
+  --simple-ink: var(--text, #1d232b);
+  --simple-muted: var(--muted, #68737d);
+  --simple-line: var(--border, #e3e6e8);
+  --simple-accent: var(--accent, #1f6f4a);
+}
+
+html[data-user="1"] #shell {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  height: 100dvh !important;
+  min-height: 0;
+}
+
+html[data-user="1"] #shell > main {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Developer surfaces */
+html[data-user="1"] .activity,
+html[data-user="1"] .sidebar,
+html[data-user="1"] .right,
+html[data-user="1"] #right,
+html[data-user="1"] .statusbar,
+html[data-user="1"] #cmdBtn,
+html[data-user="1"] #crumbs,
+html[data-user="1"] #mhModel,
+html[data-user="1"] #mhMode,
+html[data-user="1"] #moreBtn,
+html[data-user="1"] #uuButton,
+html[data-user="1"] #hint,
+html[data-user="1"] #workspaceMain,
+html[data-user="1"] #capsMain,
+html[data-user="1"] #labMain,
+html[data-user="1"] #doc,
+html[data-user="1"] #tourCard,
+html[data-user="1"] #tourHole,
+html[data-user="1"] #palette,
+html[data-user="1"] .prep,
+html[data-user="1"] #skillList,
+html[data-user="1"] #toolList,
+html[data-user="1"] #labList {
+  display: none !important;
+}
+
+/* Masthead */
+html[data-user="1"] .masthead {
+  min-height: 54px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--simple-line);
+  background: color-mix(in srgb, var(--simple-panel) 92%, transparent);
+  backdrop-filter: blur(12px);
+}
+html[data-user="1"] .masthead .mh-title,
+html[data-user="1"] #sessionTitle {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+html[data-user="1"] #diffBtn {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 7px 11px;
+  border: 1px solid var(--simple-line);
+  border-radius: 8px;
+  background: var(--simple-panel);
+  color: var(--simple-ink);
+  font-size: 12px;
+}
+html[data-user="1"] #diffBtn:hover { border-color: var(--simple-accent); }
+
+/* Context strip */
+html[data-user="1"] #simpleContext {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--simple-line);
+  background: var(--simple-panel);
+  color: var(--simple-muted);
+  font: 12px/1.4 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+html[data-user="1"] #simpleContext .sc-left,
+html[data-user="1"] #simpleContext .sc-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+html[data-user="1"] #simpleContext .sc-project {
+  color: var(--simple-ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-user="1"] #simpleContext .sc-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: .8;
+}
+html[data-user="1"] #simpleContext .sc-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--simple-accent);
+  flex: 0 0 auto;
+}
+html[data-user="1"] #simpleContext .sc-chip {
+  padding: 2px 7px;
+  border: 1px solid var(--simple-line);
+  border-radius: 999px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+html[data-user="1"] #simpleContext .sc-link {
+  color: var(--simple-accent);
+  text-decoration: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+html[data-user="1"] #simpleContext .sc-link:hover { text-decoration: underline; }
+html[data-user="1"] #simpleContext .sc-change {
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--simple-accent) 35%, var(--simple-line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--simple-accent) 7%, var(--simple-panel));
+  color: var(--simple-accent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+html[data-user="1"] #simpleContext .sc-change:hover { border-color: var(--simple-accent); }
+
+/* Transcript */
+html[data-user="1"] main > .scroll {
+  padding: 28px 24px 10px;
+}
+html[data-user="1"] #log.wrap,
+html[data-user="1"] #empty {
+  width: min(820px, 100%);
+  margin: 0 auto;
+}
+html[data-user="1"] #empty {
+  padding-top: 12vh;
+}
+html[data-user="1"] #empty h1,
+html[data-user="1"] #empty .title {
+  font-size: 24px;
+  letter-spacing: -.01em;
+}
+html[data-user="1"] .row {
+  margin-bottom: 18px;
+}
+html[data-user="1"] .row .who {
+  font-size: 11px;
+  color: var(--simple-muted);
+  letter-spacing: .02em;
+  text-transform: none;
+}
+html[data-user="1"] .row .bubble {
+  font-size: 14px;
+  line-height: 1.7;
+  border-radius: 10px;
+}
+html[data-user="1"] .tool-full,
+html[data-user="1"] .tool-row {
+  font-size: 12px;
+}
+
+/* Composer */
+html[data-user="1"] .composer-wrap {
+  width: min(820px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 12px 0 calc(14px + env(safe-area-inset-bottom));
+}
+html[data-user="1"] .composer {
+  border: 1px solid var(--simple-line);
+  border-radius: 12px;
+  background: var(--simple-panel);
+  box-shadow: 0 6px 24px rgba(20, 28, 36, .06);
+}
+html[data-user="1"] .composer textarea,
+html[data-user="1"] #input {
+  font-size: 14.5px;
+  line-height: 1.6;
+  padding: 13px 14px;
+  min-height: 56px;
+}
+html[data-user="1"] #send {
+  border-radius: 8px;
+  min-width: 44px;
+  min-height: 36px;
+}
+html[data-user="1"] #hint { display: none !important; }
+
+/* Approval + diff */
+html[data-user="1"] .approval {
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--simple-accent) 35%, var(--simple-line));
+  background: color-mix(in srgb, var(--simple-accent) 6%, var(--simple-panel));
+}
+html[data-user="1"] #diffOverlay .diff-panel {
+  border-radius: 12px;
+}
+html[data-user="1"] #diffOverlay .diff-head {
+  border-bottom: 1px solid var(--simple-line);
+}
+
+/* Mobile */
+@media (max-width: 900px) {
+  html[data-user="1"] .masthead { min-height: 50px; padding: 0 14px; }
+  html[data-user="1"] #simpleContext { padding: 0 14px; }
+  html[data-user="1"] #simpleContext .sc-path { display: none; }
+  html[data-user="1"] main > .scroll { padding: 18px 14px 6px; }
+  html[data-user="1"] .composer-wrap { width: calc(100% - 20px); }
+  html[data-user="1"] #empty { padding-top: 7vh; }
+}
+@media (max-width: 600px) {
+  html[data-user="1"] #simpleContext .sc-model,
+  html[data-user="1"] #simpleContext .sc-advanced { display: none; }
+  html[data-user="1"] #simpleContext { min-height: 36px; }
+  html[data-user="1"] .masthead { min-height: 46px; }
+}

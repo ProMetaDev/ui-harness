@@ -20,60 +20,28 @@ const CHAT_HTML: &str = include_str!("../assets/chat.html");
 const ADMIN_HTML: &str = include_str!("../assets/admin.html");
 const BG_DARK: &[u8] = include_bytes!("../assets/bg-dark.jpg");
 const BG_LIGHT: &[u8] = include_bytes!("../assets/bg-light.jpg");
+const USER_SHELL_CSS: &str = include_str!("../assets/shell-simple.css");
+const USER_SHELL_JS: &str = include_str!("../assets/shell-simple.js");
 
 /// 用户模式的轻量外壳：复用同一份 chat.html / 同一套 API，只把
 /// activity、侧栏、右栏、模式/预算/工作台等开发者控件收起。
 /// 入口是 `/?user=1`，默认页面不变。
 fn user_page() -> String {
-    let css = r##"<style id="ui-user-mode">
-html[data-user="1"] .activity,
-html[data-user="1"] .sidebar,
-html[data-user="1"] .right,
-html[data-user="1"] #right,
-html[data-user="1"] .statusbar,
-html[data-user="1"] #tourCard,
-html[data-user="1"] #tourHole,
-html[data-user="1"] .cmdbtn:not(#diffBtn) { display: none !important; }
-html[data-user="1"] #shell { grid-template-columns: minmax(0, 1fr) !important; }
-html[data-user="1"] .main { max-width: 980px; margin: 0 auto; width: 100%; }
-html[data-user="1"] .composer-wrap { max-width: 980px; margin: 0 auto; }
-html[data-user="1"] .user-banner {
-  position: sticky; top: 0; z-index: 40; display: flex; gap: 12px; align-items: center;
-  justify-content: space-between; padding: 9px 16px; font: 13px/1.5 system-ui, sans-serif;
-  color: #1f5b39; background: #e8f3ec; border-bottom: 1px solid #c9e3d2;
-}
-html[data-user="1"] .user-banner a { color: #1f5b39; text-decoration: underline; }
-html[data-user="1"] #diffBtn { display: inline-flex !important; }
-</style>"##;
-    let js = r##"<script id="ui-user-mode-js">
-(function () {
-  document.documentElement.dataset.user = '1';
-  document.title = 'UI · 简单模式';
-  var b = document.createElement('div');
-  b.className = 'user-banner';
-  b.innerHTML = '<span>简单模式：描述你要的结果，Agent 会先读再改；改完点「查看修改」。</span>' +
-    '<a href="/">切换高级界面</a>';
-  document.body.prepend(b);
-  var ta = document.querySelector('.composer textarea');
-  if (ta) ta.placeholder = '描述你想让 Agent 完成的事，例如：把 README 的安装步骤补全';
-  var diff = document.getElementById('diffBtn');
-  if (diff) {
-    var label = diff.querySelector('span');
-    if (label) label.textContent = '查看修改';
-    diff.title = '查看本轮修改，并决定接受或撤销';
-  }
-})();
-</script>"##;
-    let mut page = CHAT_HTML.to_string();
+    let mut page = CHAT_HTML.replacen("<html ", "<html data-user=\"1\" ", 1);
     if let Some(pos) = page.rfind("</head>") {
-        page.insert_str(pos, css);
+        page.insert_str(
+            pos,
+            &format!("<style id=\"ui-user-mode\">{}</style>", USER_SHELL_CSS),
+        );
     }
     if let Some(pos) = page.rfind("</body>") {
-        page.insert_str(pos, js);
+        page.insert_str(
+            pos,
+            &format!("<script id=\"ui-user-mode-js\">{}</script>", USER_SHELL_JS),
+        );
     }
     page
 }
-
 /// 请求体上限：本地页面只会发一小段 JSON。
 /// 不设限时 `Content-Length: 9999999999` 会直接按声明值分配内存，本机任意程序
 /// 都能把 Web 进程打爆；超过这个值一律 413，并且不读正文。
@@ -2168,10 +2136,21 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
             return unauthorized(&mut stream, path.starts_with("/api"));
         }
         if from_query && !bearer {
-            // 首次带 ?t= 进来：种 Cookie 并跳回同路径，URL 里不留 token
+            // 首次带 ?t= 进来：种 Cookie 并跳回同路径，URL 里不留 token。
+            // 其他参数（user=1/theme/skin/view）必须保留，否则带 token 的
+            // 首次访问会静默落到高级界面。
+            let kept: Vec<&str> = query
+                .split('&')
+                .filter(|kv| !kv.is_empty() && !kv.starts_with("t="))
+                .collect();
+            let location = if kept.is_empty() {
+                path.clone()
+            } else {
+                format!("{}?{}", path, kept.join("&"))
+            };
             let set = format!(
                 "HTTP/1.1 303 See Other\r\nLocation: {}\r\nSet-Cookie: ui_token={}; Path=/; HttpOnly; SameSite=Lax\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                path, hub.token
+                location, hub.token
             );
             return stream.write_all(set.as_bytes());
         }
