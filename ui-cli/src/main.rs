@@ -1081,6 +1081,21 @@ fn cmd_spill(args: &Args) -> Result<i32, String> {
 
 fn dispatch(argv: &[String]) -> Result<i32, String> {
     let (command, args) = Args::parse(argv);
+    // 子命令帮助必须在任何副作用之前返回：`ui run --help` 不能变成
+    // “缺少 --task”，`ui verify --help` 更不能真的去 verify 一个工作区。
+    // `ui <cmd> --help` 是子命令帮助；`ui --help <cmd>` 是全局帮助。
+    if let Some(cmd) = command.as_deref() {
+        let cmd_pos = argv.iter().position(|a| a == cmd);
+        let help_pos = argv.iter().position(|a| a == "--help");
+        if let (Some(c), Some(h)) = (cmd_pos, help_pos) {
+            if h > c {
+                println!("{}", command_help(cmd));
+            } else {
+                println!("{}", help());
+            }
+            return Ok(0);
+        }
+    }
     // 隐私清单必须在任何命令跑起来之前登记完：工具侧、策略层、HTTP 共用
     // 同一份判定，晚一步就会有某条路先按默认清单判过一次。
     apply_private(&args)?;
@@ -1172,6 +1187,57 @@ fn split_list(raw: &str) -> Vec<String> {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect()
+}
+
+/// 子命令帮助。只覆盖最常用命令的参数；其余命令给通用帮助，至少不会
+/// 把 `--help` 当成真实调用执行。
+fn command_help(command: &str) -> String {
+    match command {
+        "run" => "用法：ui run --task <文本> | --task-file <文件> [选项]\n\
+\n\
+核心选项：\n\
+  --workspace <目录>      工作区（默认当前目录）\n\
+  --journal <文件>        指定 journal 路径\n\
+  --mock <剧本.json>      用脚本模型跑（离线）\n\
+  --provider <名字>       用 .ui/providers.json 里的 provider\n\
+  --provider-cmd <命令>   用外部 OpenAI 兼容适配器\n\
+  --require-write         修改类任务必须成功写入，否则非零退出\n\
+  --yes                   自动批准工具调用\n\
+  --max-tokens <N>        本轮 token 上限\n\
+  --max-calls <N>         本轮工具调用上限\n\
+  --no-auto-checkpoint    关闭自动 checkpoint\n\
+  --private <路径>        额外隐私路径（可重复）\n\
+\n\
+示例：\n\
+  ui run --task \"修一个 bug\" --workspace ./repo --yes\n\
+  ui run --mock fixtures/mock.json --workspace ./demo --yes\n"
+            .to_string(),
+        "verify" => "用法：ui verify [--workspace <目录>] [--journal <文件>]\n\
+\n\
+逐条校验 journal 哈希链、未完成 turn / tool，以及序号连续性。\n"
+            .to_string(),
+        "export" => "用法：ui export [--workspace <目录>] [--journal <文件>] [--html <文件>]\n\
+\n\
+导出可审计执行记录；--html 额外生成单文件网页。\n"
+            .to_string(),
+        "review" => "用法：ui review [--workspace <目录>] [--pending|--reconcile]\n\
+\n\
+查看 checkpoint 差异并接受/拒绝改动；--pending 看崩溃遗留，--reconcile 对账。\n"
+            .to_string(),
+        "index" => "用法：ui index [--workspace <目录>] [--incremental]\n\
+\n\
+建立零依赖代码索引；--incremental 只更新变化文件。\n"
+            .to_string(),
+        "skills" => "用法：ui skills [--workspace <目录>]\n\
+\n\
+列出工作区 skills/ 下的 SKILL.md（名称、正文大小、描述）。\n"
+            .to_string(),
+        _ => format!(
+            "ui {}\n\n这个命令没有单独帮助页；下面是通用帮助。\n\n{}",
+            command,
+            help()
+        ),
+    }
 }
 
 fn help() -> String {
