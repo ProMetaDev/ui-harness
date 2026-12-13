@@ -1,5 +1,14 @@
 # Worklog
 
+## 2026-12-13 · 0.4.2 CLI 子命令帮助
+
+- `ui run --help` / `ui verify --help` 不再被当成真实调用；
+- `ui --help <cmd>` 显示全局帮助，不误执行；
+- 新增 `run/verify/export/review/index/skills` 帮助；
+- 回归：`subcommand_help_does_not_execute`、
+  `global_help_before_command_shows_help`；
+- CLI 分派改动不涉及 journal/sandbox/并发，不需要 24h soak。
+
 ## 2026-12-11 · 0.4.1 grep 单文件 hotfix
 
 - 修复 `grep(path=<单个文件>)` 命中被静默丢弃：GNU grep 单文件默认输出

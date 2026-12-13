@@ -7,15 +7,19 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ---
 
-> **当前版本 0.4.1 hotfix：编辑闭环 + 单文件 grep 修复，尚未 tag。**
+> **当前版本 0.4.2：CLI 子命令帮助修复。**
 > 0.4.0 新增 `ui run --require-write`，并收紧了编辑闭环与评测口径；
 > 0.4.1 修复 `grep(path=<单个文件>)` 命中被静默丢弃的缺陷（见 [docs/61](docs/61-v0.4.1.md)）。
-> 0.3.0 仍是最近一个公开 tag（`eea034d`）；0.4.1 的 24h soak 跑完后才会 tag。
+> 0.4.2 修复 `ui run --help` / `ui verify --help` 被当成真实调用的问题（见 [docs/62](docs/62-v0.4.2.md)）。
+> 最近公开 tag：`v0.4.1`；0.4.2 待发。
 > 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
 > 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
 
 ## 当前状态（2026-12-13）
 
+- **0.4.2**：`ui run --help` / `ui verify --help` 不再被当成真实调用；
+  新增 `subcommand_help_does_not_execute` 回归；CI + 单测足够，不需要 24h soak。
+  见 [docs/62](docs/62-v0.4.2.md)。
 - **0.4.1 hotfix（release/v0.4.0）**：修复单文件 `grep` 命中被静默丢弃；
   新增 `grep_single_file_returns_match` 回归；`tools/test.sh` 全绿。
   **24h soak 已通过**：8489 轮、0 失败、journal 链完整，见
@@ -90,7 +94,7 @@ bash tools/debug.sh       # 门禁：构建 + 端到端 + 攻击场景 + 跨平�
 
 ```
 $ ui --version
-ui 0.4.1 (commit b754349, built 2026-12-11)
+ui 0.4.2 (commit 4a6d388, built 2026-12-13)
 ```
 
 网页端（四个工作台：对话 / 工作区 / 能力 / 实验室）：
