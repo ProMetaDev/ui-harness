@@ -116,6 +116,7 @@ run "实验包（打包 + 校验 + 篡改检测）" bash tools/verify_lab.sh
 run "输入血缘（数据换版本要能发现）" bash tools/verify_lineage.sh
 run "多 seed 对照表（版本不一致拒绝求均值）" bash tools/verify_table.sh
 run "ML 基准（3 任务 × 3 seed）" bash tools/bench_ml.sh
+run "多仓库评测框架（dry-run/index/证据归档）" bash tools/verify_bench_repos.sh
 run "结论对账（声明必须有产物背书）" bash tools/verify_claims.sh
 run "实验室跑一次（并发保护 + SSE）" bash tools/verify_lab_run.sh
 run "空状态守卫（元事件不该藏欢迎页）" bash tools/check_empty_guard.sh

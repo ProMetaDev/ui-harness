@@ -6,7 +6,8 @@
   1. 校验仓库：路径存在、是目录、非空、相对路径不得用 `..` 逃出 repos 文件所在目录；
   2. 每个仓库跑一次 `ui index --workspace <repo>`，记录文件数/符号数/耗时；
   3. 每个任务跑 `ui run --workspace <repo> --task <prompt> --yes`，记录 rc、tokens、
-     工具调用数、耗时、工作区实际变化的文件；
+     工具调用数、耗时、工作区实际变化的文件；`category=code-modification` 或
+     `require_write: true` 的任务追加 `--require-write`，由内核兜底“必须成功写”；
   4. 每个任务跑 `ui verify --workspace <repo> --journal <本次日志>`，并做 expect 判定。
 
 没有 provider（`--provider-cmd` / `--mock` / `--provider`）或显式 `--dry-run` 时，
@@ -36,9 +37,21 @@ from pathlib import Path
 
 SCHEMA = 2
 DEFAULT_TIMEOUT = 600
+
+# 修改类任务的判定：`category` 是任务自己声明的类别，只有这一个值有内建含义。
+# `require_write` 显式出现时优先于 category（true/false 都算显式覆盖）。
+CATEGORY_CODE_MODIFICATION = "code-modification"
+WRITE_REQUIRED_REASON = "write_required"
 MAX_SCAN_FILES = 200000
 MAX_CHANGED_RECORDS = 200
 TAIL_CHARS = 4000
+
+# 归档（archive/ 目录）的边界。证据要留，但不能把评测包撑成工作区副本：
+# journal 16 MiB、diff 1 MiB、单个新增文件展开 256 KiB，超出就明确截断。
+ARCHIVE_DIRNAME = "archive"
+MAX_ARCHIVE_JOURNAL_BYTES = 16 * 1024 * 1024
+MAX_ARCHIVE_DIFF_BYTES = 1024 * 1024
+MAX_DIFF_FILE_BYTES = 256 * 1024
 
 EXCLUDE_DIRS = {
     ".git", ".ui", "target", "node_modules", "dist", "build",
@@ -211,7 +224,42 @@ def load_tasks(path):
                 "tasks[%d]（%s）声明了 changed/changed_any，必须提供 verify 命令；"
                 "否则无法证明修改正确" % (i, task_id)
             )
-        out.append({"id": task_id, "prompt": prompt, "expect": expect, "verify": verify})
+        category = row.get("category")
+        if category is None:
+            category = ""
+        elif not isinstance(category, str) or not category.strip():
+            raise Fatal("tasks[%d].category 必须是非空字符串或省略" % i)
+        else:
+            category = category.strip()
+        explicit = row.get("require_write")
+        if explicit is not None and not isinstance(explicit, bool):
+            raise Fatal("tasks[%d].require_write 必须是 true/false 或省略" % i)
+        if explicit is None:
+            # 没写就用 category 的默认值；只读任务保持原行为，不加任何写要求。
+            require_write = category == CATEGORY_CODE_MODIFICATION
+            require_write_source = "category" if require_write else "default"
+        else:
+            # 显式值优先：`require_write: false` 能压掉 code-modification 的默认值。
+            require_write = explicit
+            require_write_source = "explicit"
+        limits = {}
+        for key in ("max_steps", "max_tokens"):
+            value = row.get(key)
+            if value is not None:
+                if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                    raise Fatal("tasks[%d].%s 必须是正整数或省略" % (i, key))
+                limits[key] = value
+        out.append({
+            "id": task_id,
+            "prompt": prompt,
+            "expect": expect,
+            "verify": verify,
+            "category": category,
+            "require_write": require_write,
+            "require_write_source": require_write_source,
+            "max_steps": limits.get("max_steps"),
+            "max_tokens": limits.get("max_tokens"),
+        })
     return out
 
 
@@ -347,9 +395,11 @@ def parse_json_block(text):
 def git_meta(repo):
     if not (repo / ".git").exists():
         return None, None, None
-    r = run_proc(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], repo, 10)
+    r = run_proc(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], repo, 10,
+                 env=git_env())
     commit = (r["stdout"].strip().splitlines() or [""])[0] if r["rc"] == 0 else ""
-    r2 = run_proc(["git", "-C", str(repo), "status", "--porcelain", "-uno"], repo, 10)
+    r2 = run_proc(["git", "-C", str(repo), "status", "--porcelain", "-uno"], repo, 10,
+                  env=git_env())
     dirty = None
     if r2["rc"] == 0:
         dirty = len([line for line in r2["stdout"].splitlines() if line.strip()])
@@ -485,6 +535,141 @@ def diff_workspace(before, after):
     for path in deleted:
         rows.append({"path": path, "change": "deleted"})
     return rows, len(rows)
+
+
+# ---------------------------------------------------------------------------
+# 证据归档（journal + changes.diff）
+#
+# 为什么：只留聚合计数时，"模型当时写的 old 是什么、它有没有 fs_read 过那个文件"
+# 答不出来（docs/58 F5）。journal 只活在工作区里，工作区一清就没了。这里在任务
+# 结束、工作区被清之前，把**脱敏副本**落进 <out>/archive/<repo>/<NN>-<task>/attempt-N/。
+#
+# 脱敏是第二道闸：journal 在落账前已经由内核脱敏（docs/23），这里再按 runner 的
+# SECRET_PATTERNS 过一遍。只换值、不换结构——这些模式都要求 `key:` / `key =`
+# 后面直接跟值，而 JSON 里键后面紧跟的是引号，所以不会破坏 JSON 行。
+# ---------------------------------------------------------------------------
+
+def _is_binary(data):
+    return b"\x00" in data[:8192]
+
+
+def _new_file_diff(rel, path):
+    """把一个新增文件渲染成可读的 new-file diff；二进制只留一行说明。"""
+    rel_safe = rel.replace("\\", "/")
+    try:
+        data = path.read_bytes()[:MAX_DIFF_FILE_BYTES]
+        total = path.stat().st_size
+    except OSError as exc:
+        return ["--- /dev/null", "+++ b/%s" % rel_safe, "# 读取失败：%s" % exc]
+    if _is_binary(data):
+        return ["--- /dev/null", "+++ b/%s" % rel_safe,
+                "# 二进制文件（%d 字节），未展开" % total]
+    text = data.decode("utf-8", "replace")
+    lines = text.splitlines()
+    out = ["--- /dev/null", "+++ b/%s" % rel_safe, "@@ -0,0 +1,%d @@" % len(lines)]
+    out.extend("+" + line for line in lines)
+    if total > MAX_DIFF_FILE_BYTES:
+        out.append("# 文件共 %d 字节，只展开前 %d 字节" % (total, MAX_DIFF_FILE_BYTES))
+    return out
+
+
+def workspace_diff(repo, changed_rows, limit=MAX_ARCHIVE_DIFF_BYTES):
+    """工作区相对 base 的 diff；不是 git 仓库时退化成改动清单。
+
+    返回 (text, truncated)。`git diff HEAD` 覆盖已跟踪文件的增删改；新增文件用
+    `changedRows` 里的 added 项逐条展开——它们不在 `git diff` 里。
+    """
+    parts = []
+    is_git = (Path(repo) / ".git").exists()
+    added = [row["path"] for row in changed_rows if row.get("change") == "added"]
+    if is_git:
+        base = run_proc(["git", "-C", str(repo), "rev-parse", "HEAD"], repo, 30,
+                        env=git_env())
+        head = (base["stdout"].strip().splitlines() or [""])[0] if base["rc"] == 0 else ""
+        parts.append("# base: %s" % (head or "unknown"))
+        diff = run_proc(["git", "-C", str(repo), "-c", "core.quotepath=false",
+                         "diff", "--no-color", "--no-ext-diff", "HEAD", "--"], repo, 120,
+                        env=git_env())
+        if diff["timedOut"]:
+            parts.append("# git diff 超时，已跟踪文件的差异不完整")
+        elif diff["stdout"].strip():
+            parts.append(diff["stdout"].rstrip("\n"))
+        for rel in added:
+            path = Path(repo) / rel
+            if path.is_file():
+                parts.append("\n".join(_new_file_diff(rel, path)))
+    else:
+        parts.append("# 工作区不是 git 仓库，只记录改动清单")
+        for row in changed_rows:
+            parts.append("%s\t%s" % (row.get("change"), row.get("path")))
+    text = redact("\n\n".join(p for p in parts if p) + "\n")
+    truncated = len(text.encode("utf-8")) > limit
+    if truncated:
+        text = text.encode("utf-8")[:limit].decode("utf-8", "ignore")
+        text += "\n# 归档截断：changes.diff 超过 %d 字节\n" % limit
+    return text, truncated
+
+
+def archive_task_evidence(repo, journal_path, changed_rows, task_dir, rel_dir):
+    """把一次尝试的脱敏 journal 与 changes.diff 落进归档目录。
+
+    返回 (meta, problems)。problems 非空时调用方要把任务判失败——
+    证据留不下来却说"跑完了"，正是本批要消灭的那种绿灯。
+    """
+    problems = []
+    task_dir.mkdir(parents=True, exist_ok=True)
+    meta = {
+        "dir": rel_dir,
+        "journal": {"archived": False, "redacted": True},
+        "diff": {"archived": False, "redacted": True},
+    }
+
+    if journal_path.is_file():
+        target = task_dir / "journal.jsonl"
+        written = 0
+        lines = 0
+        truncated = False
+        try:
+            with journal_path.open("r", encoding="utf-8", errors="replace") as src, \
+                    target.open("w", encoding="utf-8", newline="\n") as dst:
+                for line in src:
+                    line = redact(line)
+                    if not line.endswith("\n"):
+                        line += "\n"
+                    size = len(line.encode("utf-8"))
+                    if written + size > MAX_ARCHIVE_JOURNAL_BYTES:
+                        truncated = True
+                        break
+                    dst.write(line)
+                    written += size
+                    lines += 1
+            meta["journal"] = {
+                "archived": True, "name": "journal.jsonl", "lines": lines,
+                "bytes": written, "truncated": truncated, "redacted": True,
+            }
+        except OSError as exc:
+            problems.append("journal 归档失败：%s" % exc)
+    else:
+        meta["journal"]["reason"] = "本次 run 没有生成 journal"
+
+    try:
+        diff_text, diff_truncated = workspace_diff(repo, changed_rows)
+        (task_dir / "changes.diff").write_text(diff_text, encoding="utf-8")
+        meta["diff"] = {
+            "archived": True, "name": "changes.diff",
+            "bytes": len(diff_text.encode("utf-8")),
+            "truncated": diff_truncated, "redacted": True,
+            "changedRows": len(changed_rows),
+        }
+    except OSError as exc:
+        problems.append("changes.diff 归档失败：%s" % exc)
+
+    try:
+        (task_dir / "archive.json").write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        problems.append("archive.json 写入失败：%s" % exc)
+    return meta, problems
 
 
 # ---------------------------------------------------------------------------
@@ -719,6 +904,9 @@ def base_task_row(task, index_no):
         "promptChars": len(task["prompt"]),
         "promptSha256": sha256_text(task["prompt"]),
         "expectSpec": task.get("expect"),
+        "category": task.get("category") or "",
+        "requireWrite": bool(task.get("require_write")),
+        "requireWriteSource": task.get("require_write_source") or "default",
         "status": "pending",
         "statusReason": "",
         "error": None,
@@ -774,9 +962,43 @@ def task_verify_command(task, repo, timeout_sec):
     }
 
 
-def run_task(repo_rec, repo, task, ctx, task_index):
+def classify_write_requirement(task, reason, rc, changed_rows):
+    """把 require-write 的实际结果归成可引用的口径。
+
+    `outcome` 只描述**观察到的事实**，不替代内核判定：
+      - not_enforced：没启用，保持只读行为；
+      - written：启用且有工作区变化；
+      - write_required：内核以 `write_required` 结束本轮（没成功写）；
+      - missing_write：启用、run 却以 done 结束且快照零变化——内核没拦住，
+        常见原因是这个 ui 版本还不认 `--require-write`，必须当成红灯而不是成功；
+      - incomplete：启用但 run 以别的原因结束（超时/模型错误等），归到那次失败里。
+    """
+    enabled = bool(task.get("require_write"))
+    written = [row["path"] for row in changed_rows]
+    if not enabled:
+        outcome = "not_enforced"
+    elif reason == WRITE_REQUIRED_REASON:
+        outcome = "write_required"
+    elif written:
+        outcome = "written"
+    elif rc == 0 and reason == "done":
+        outcome = "missing_write"
+    else:
+        outcome = "incomplete"
+    return {
+        "enforced": enabled,
+        "source": task.get("require_write_source") or "default",
+        "outcome": outcome,
+        "kernelReason": reason or "",
+        "changedCount": len(changed_rows),
+        "writtenFiles": written[:MAX_CHANGED_RECORDS],
+    }
+
+
+def run_task(repo_rec, repo, task, ctx, task_index, attempt=1):
     row = base_task_row(task, task_index)
     row["indexOk"] = True
+    require_write = bool(task.get("require_write"))
 
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", task["id"])[:40] or "task"
     journal_rel = ".ui/bench/%02d-%s.jsonl" % (task_index, safe)
@@ -800,6 +1022,16 @@ def run_task(repo_rec, repo, task, ctx, task_index):
         cmd.extend(["--mock", ctx["mock"]])
     elif ctx["provider"]:
         cmd.extend(["--provider", ctx["provider"]])
+    if require_write:
+        # 只加在 `ui run` 自己的 argv 上。它是内核开关，不是 provider 参数：
+        # provider 命令（UI_MODEL_CMD）保持原文，报告也不记录命令原文。
+        cmd.append("--require-write")
+    max_steps = task.get("max_steps") or ctx.get("max_steps")
+    max_tokens = task.get("max_tokens") or ctx.get("max_tokens")
+    if max_steps:
+        cmd.extend(["--max-steps", str(max_steps)])
+    if max_tokens:
+        cmd.extend(["--max-tokens", str(max_tokens)])
 
     extra_excludes = ([ctx["out"]] if _under_any(ctx["out"], [str(repo.resolve())]) else [])
     before, scan_before = snapshot_workspace(repo, extra_excludes)
@@ -822,6 +1054,7 @@ def run_task(repo_rec, repo, task, ctx, task_index):
         tool_calls = journal["toolStarts"]
 
     changed_rows, changed_count = diff_workspace(before, after)
+    write_requirement = classify_write_requirement(task, reason, run["rc"], changed_rows)
 
     row["run"] = {
         "skipped": False,
@@ -835,6 +1068,8 @@ def run_task(repo_rec, repo, task, ctx, task_index):
         "steps": steps,
         "reason": reason,
         "done": run["rc"] == 0 and reason == "done",
+        "requireWrite": require_write,
+        "writeRequirement": write_requirement,
         "journal": journal_rel,
         "answerChars": len(answer),
         "answerSha256": sha256_text(answer),
@@ -888,13 +1123,31 @@ def run_task(repo_rec, repo, task, ctx, task_index):
     passed, checks, expect_reason = eval_expect(task.get("expect"), repo, answer, changed_rows)
     row["expect"] = {"passed": passed, "checks": checks, "reason": expect_reason}
 
+    # 归档必须发生在工作区被清之前：journal 只活在工作区里。
+    # 每次尝试一个目录，重试不会互相覆盖；最终保留的是拿到最终结论的那次。
+    archive_rel = "/".join([ARCHIVE_DIRNAME, ctx["repo_slug"],
+                            "%02d-%s" % (task_index, safe), "attempt-%d" % attempt])
+    evidence, archive_problems = archive_task_evidence(
+        repo, journal_path, changed_rows, ctx["out"] / archive_rel, archive_rel)
+    row["evidence"] = evidence
+
     failures = []
+    failures.extend(archive_problems)
     if run["timedOut"]:
         failures.append("run 超时")
     elif run["rc"] != 0:
         failures.append("run rc=%s%s" % (run["rc"], "（%s）" % reason if reason else ""))
     if run["rc"] == 0 and reason != "done":
-        failures.append("run 结束原因不是 done（%s）" % (reason or "未知"))
+        if reason == WRITE_REQUIRED_REASON:
+            failures.append(
+                "run 结束于 write_required：require-write 生效，本轮没有成功写入文件"
+                "（内核兜底，未进入 done）")
+        else:
+            failures.append("run 结束原因不是 done（%s）" % (reason or "未知"))
+    if write_requirement["outcome"] == "missing_write":
+        failures.append(
+            "run 以 done 结束，但运行前后工作区快照没有变化："
+            "require-write 已启用却没观察到写入（ui 可能不认 require-write，或写入被撤销）")
     if not row["verify"].get("ok"):
         failures.append("verify 未通过")
     if row["taskVerify"].get("skipped") is False and not row["taskVerify"].get("ok"):
@@ -913,7 +1166,7 @@ def run_task_with_retries(repo_rec, repo, task, ctx, task_index):
     limit = max(1, min(5, int(ctx.get("attempts", 1))))
     rows = []
     for attempt in range(1, limit + 1):
-        row = run_task(repo_rec, repo, task, ctx, task_index)
+        row = run_task(repo_rec, repo, task, ctx, task_index, attempt=attempt)
         run = row.get("run") or {}
         rows.append({
             "attempt": attempt,
@@ -983,6 +1236,13 @@ def summarize(report):
             "attempts": sum(int(t.get("attempts") or 1) for t in executed),
             "tokens": total_tokens,
             "tokensKnown": tokens_known,
+            "requireWrite": sum(1 for t in tasks if t.get("requireWrite")),
+            "writeRequired": sum(1 for t in tasks
+                                 if (t.get("run") or {}).get("reason") == WRITE_REQUIRED_REASON),
+            "missingWrite": sum(
+                1 for t in tasks
+                if ((t.get("run") or {}).get("writeRequirement") or {}).get("outcome")
+                == "missing_write"),
         },
         "index": {
             "ok": sum(1 for r in repos if (r.get("index") or {}).get("error") is None
@@ -1047,6 +1307,11 @@ def write_report_md(report, path):
         s["tasks"].get("attempts", 0), s["tasks"].get("retried", 0),
         s["tasks"].get("tokens", 0), s["tasks"].get("tokensKnown", 0),
         s["tasks"].get("executed", 0)))
+    lines.append("- require-write：启用 %d 个任务；run 以 write_required 结束 %d 个；"
+                 "启用但快照零变化 %d 个。" % (
+                     s["tasks"].get("requireWrite", 0),
+                     s["tasks"].get("writeRequired", 0),
+                     s["tasks"].get("missingWrite", 0)))
     lines.append("")
 
     for repo in report["repos"]:
@@ -1077,10 +1342,22 @@ def write_report_md(report, path):
         lines.append("")
         if not repo["tasks"]:
             continue
-        lines.append("| task | status | attempts | run rc | tokens | calls | changed | verify | expect | ms |")
-        lines.append("|---|---|---:|---:|---:|---:|---:|---|---|---:|")
+        lines.append("| task | status | attempts | run rc | tokens | calls | changed | require-write | verify | expect | ms |")
+        lines.append("|---|---|---:|---:|---:|---:|---:|---|---|---|---:|")
         for task in repo["tasks"]:
             run = task.get("run") or {}
+            rw = (run.get("writeRequirement") or {})
+            rw_outcome = rw.get("outcome")
+            if run.get("skipped"):
+                rw_txt = "planned" if task.get("requireWrite") else "-"
+            elif not run.get("requireWrite"):
+                rw_txt = "-"
+            elif rw_outcome == "write_required":
+                rw_txt = "write_required"
+            elif rw_outcome == "missing_write":
+                rw_txt = "no-write"
+            else:
+                rw_txt = "on"
             verify = task.get("verify") or {}
             expect = task.get("expect") or {}
             expect_txt = "n/a"
@@ -1094,13 +1371,14 @@ def write_report_md(report, path):
             retry = task.get("retry") or {}
             if retry.get("used"):
                 tokens_txt = "%s / %s" % (tokens_txt or "?", retry.get("totalTokens", "?"))
-            lines.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            lines.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
                 md_escape(task["id"]), md_escape(task["status"]),
                 task.get("attempts", 0 if run.get("skipped") else 1),
                 "" if run.get("rc") is None else run.get("rc"),
                 tokens_txt,
                 "" if run.get("toolCalls") is None else run.get("toolCalls"),
                 task.get("changedCount", 0),
+                rw_txt,
                 verify_txt, expect_txt,
                 run.get("durationMs", "")))
             if task.get("failureReasons"):
@@ -1113,12 +1391,54 @@ def write_report_md(report, path):
     for note in report.get("notes", []):
         lines.append("- %s" % note)
     lines.append("- `expect.passed=null` 表示没有 expect 或处于 dry-run，不是“通过”。")
+    lines.append("- `require-write` 列：`-` 未启用、`on` 启用且观察到写入、"
+                 "`write_required` 内核以未成功写入结束、`no-write` 启用但快照零变化（红灯）。")
     lines.append("- 本报告不出具“通过/不通过”总评，也不与 SWE-bench 等榜单比较。")
     lines.append("")
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def git_env():
+    """给 `git -C <repo>` 用的环境：清掉 GIT_DIR / GIT_WORK_TREE。
+
+    为什么：runner 常从 `tools/env.sh` 的 shell 里被调用，那份 env 在 linked
+    worktree 下会导出指向**别的仓库**的 GIT_DIR/GIT_WORK_TREE。带着它跑
+    `git -C <workspace> diff`，git 读的是那个仓库，diff 会张冠李戴；
+    自测里连 `git init` 后的 `git add` 都会报 128。
+    """
+    env = dict(os.environ)
+    for key in ("GIT_DIR", "GIT_WORK_TREE"):
+        env.pop(key, None)
+    return env
+
+
+def archive_fingerprints(out):
+    """archive/ 下每个证据文件的指纹；键是相对 <out> 的 posix 路径。"""
+    root = out / ARCHIVE_DIRNAME
+    files = {}
+    if root.is_dir():
+        for path in sorted(root.rglob("*")):
+            if path.is_file():
+                files[path.relative_to(out).as_posix()] = file_fingerprint(path)
+    return files
+
+
+def write_checksums(out, files):
+    """GNU sha256sum 格式，供 `sha256sum -c SHA256SUMS` 离线校验。"""
+    lines = ["%s  %s" % (meta["sha256"], name)
+             for name, meta in sorted(files.items())]
+    path = out / "SHA256SUMS"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
 def write_run_manifest(report, out, json_path, md_path):
+    files = {
+        "report.json": file_fingerprint(json_path),
+        "report.md": file_fingerprint(md_path),
+    }
+    archived = archive_fingerprints(out)
+    files.update(archived)
     manifest = {
         "schema": 1,
         "generatedAt": report["generatedAt"],
@@ -1128,13 +1448,21 @@ def write_run_manifest(report, out, json_path, md_path):
         "inputs": report.get("inputs", {}),
         "host": report.get("host", {}),
         "limits": report.get("limits", {}),
-        "files": {
-            "report.json": file_fingerprint(json_path),
-            "report.md": file_fingerprint(md_path),
+        "files": files,
+        "archive": {
+            "dir": ARCHIVE_DIRNAME,
+            "files": len(archived),
+            "layout": ("archive/<repo-slug>/<NN>-<task>/attempt-<N>/"
+                       "{journal.jsonl, changes.diff, archive.json}"),
+            "redacted": True,
+            "checksums": "SHA256SUMS",
         },
         "notes": [
             "本清单只校验本次输出与输入指纹，不包含 provider 命令、环境变量或 API key。",
-            "归档时请一并保存 report.json、report.md、run-manifest.json、answers/ 与任务使用的工作区/journal。",
+            "journal 与 changes.diff 已随输出归档在 archive/ 下（脱敏副本）；"
+            "原始工作区不再需要保留。",
+            "SHA256SUMS 是 GNU sha256sum 格式，覆盖本清单列出的文件与清单自身"
+            "（不包含调用方重定向的 stdout/stderr 日志），可 `sha256sum -c SHA256SUMS` 离线校验。",
         ],
     }
     path = out / "run-manifest.json"
@@ -1150,6 +1478,16 @@ def write_report(report, out):
     json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_report_md(report, md_path)
     manifest_path = write_run_manifest(report, out, json_path, md_path)
+    # 校验和最后写：覆盖清单列出的文件与清单自身，但不覆盖自己。不能整目录扫——
+    # 调用方常把本进程的 stdout/stderr 重定向到 <out>/stdout.txt、stderr.txt，写校验和
+    # 时那两个句柄还没关，扫进来必然得到落后于终态的哈希，`sha256sum -c` 会红。
+    checksum_files = {
+        "report.json": file_fingerprint(json_path),
+        "report.md": file_fingerprint(md_path),
+        "run-manifest.json": file_fingerprint(manifest_path),
+    }
+    checksum_files.update(archive_fingerprints(out))
+    write_checksums(out, checksum_files)
     return json_path, md_path, manifest_path
 
 
@@ -1325,6 +1663,8 @@ def run_bench(args):
         ctx = {
             "ui": ui,
             "timeout": args.timeout,
+            "max_steps": args.max_steps,
+            "max_tokens": args.max_tokens,
             "provider_cmd": provider_cmd,
             "mock": mock,
             "provider": args.provider,
@@ -1346,12 +1686,13 @@ def run_bench(args):
                 row["expect"] = {"passed": None, "checks": [], "reason": row["statusReason"]}
                 eprint("ERROR repo=%s task=%s：%s" % (rec["name"], task["id"], exc))
             rec["tasks"].append(row)
-            eprint("TASK repo=%s task=%s status=%s run_rc=%s tokens=%s calls=%s changed=%s" % (
+            eprint("TASK repo=%s task=%s status=%s run_rc=%s tokens=%s calls=%s changed=%s rw=%s" % (
                 rec["name"], task["id"], row["status"],
                 (row.get("run") or {}).get("rc"),
                 (row.get("run") or {}).get("tokens"),
                 (row.get("run") or {}).get("toolCalls"),
-                row.get("changedCount")))
+                row.get("changedCount"),
+                ((row.get("run") or {}).get("writeRequirement") or {}).get("outcome") or "-"))
 
     if dry_run:
         report["notes"] = [
@@ -1360,8 +1701,10 @@ def run_bench(args):
             "要得到真实结果：配置 provider（--provider-cmd/--mock/--provider）后去掉 --dry-run 重跑。",
             "--mock 是脚本化模型，只验证管线，不是模型能力评测。",
             "占位符 REPLACE_ME 的仓库被 SKIP，不产生结果。",
+            "修改类任务（category=code-modification 或 require_write:true）在 real 模式会追加"
+            " `ui run --require-write`；dry-run 没有 run，所以表里只标 planned。",
             "报告不记录 provider 命令原文、环境变量或 API key；只记录 UI_BIN 与版本。",
-            "run-manifest.json 记录 report.json/report.md 与 repos/tasks 输入文件的 SHA-256；归档时请一并保存。",
+            "run-manifest.json 记录 report.json/report.md、archive/ 下每个任务的证据文件与输入指纹；SHA256SUMS 可 `sha256sum -c` 校验。",
         ]
     else:
         report["notes"] = [
@@ -1369,8 +1712,13 @@ def run_bench(args):
             "单任务失败被隔离并记录，不会中断其他任务；任务失败是评测数据，不等同于工具崩溃。",
             "changedFiles 由运行前后工作区 size+mtime 快照得出，不读取 git 历史；被 .gitignore 的文件也算。",
             "tokens 优先取 ui run 状态行，取不到才用 journal 中 prompt/snapshot 的 tokens 求和。",
+            "修改类任务（category=code-modification 或 require_write:true）会追加"
+            " `ui run --require-write`；require_write:false 显式关闭。该开关只进 ui run 的 argv，"
+            "不进 provider 命令（UI_MODEL_CMD），也不作为 provider key。",
+            "run.reason=write_required 表示内核兜底拒绝“本轮没有成功写入”，任务不计成功；"
+            "run.writeRequirement 记录启用、来源与观察结果。",
             "报告不记录 provider 命令原文、环境变量或 API key；只记录 UI_BIN 与版本。",
-            "run-manifest.json 记录 report.json/report.md 与 repos/tasks 输入文件的 SHA-256；归档时请一并保存。",
+            "run-manifest.json 记录 report.json/report.md、archive/ 下每个任务的证据文件与输入指纹；SHA256SUMS 可 `sha256sum -c` 校验。",
         ]
 
     report["durationMs"] = int((time.time() - started) * 1000)
@@ -1399,7 +1747,8 @@ def build_parser():
     p = argparse.ArgumentParser(
         description="真实多仓库评测框架（index / run / verify / expect，全部记录实际观察值）")
     p.add_argument("--repos", required=True, help="repos JSON（数组：name/path/commit?/language?/loc?）")
-    p.add_argument("--tasks", required=True, help="tasks JSON（数组：id/prompt/expect?/verify?）")
+    p.add_argument("--tasks", required=True,
+                   help="tasks JSON（数组：id/prompt/category?/require_write?/expect?/verify?）")
     p.add_argument("--ui", help="ui 可执行文件路径（默认 UI_BIN 或 PATH 里的 ui）")
     p.add_argument("--provider", help="传给 ui run 的 --provider 名字（仓库需有 .ui/providers.json）")
     p.add_argument("--provider-cmd", help="设置 UI_MODEL_CMD 的模型命令；原文不写入报告")
@@ -1408,6 +1757,10 @@ def build_parser():
     p.add_argument("--out", help="输出目录（默认 bench/out/run-<时间戳>）")
     p.add_argument("--attempts", type=int, default=1,
                    help="单任务最多尝试次数（默认 1；仅 model_error 且未改文件时重试）")
+    p.add_argument("--max-steps", type=int, default=0,
+                   help="传给 ui run 的 --max-steps；0 表示用 ui 默认")
+    p.add_argument("--max-tokens", type=int, default=0,
+                   help="传给 ui run 的 --max-tokens；0 表示用 ui 默认")
     p.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
                    help="单次子进程超时秒数（默认 %d）" % DEFAULT_TIMEOUT)
     p.add_argument("--dry-run", action="store_true",

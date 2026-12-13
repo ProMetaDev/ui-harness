@@ -5,10 +5,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_repos  # noqa: E402
 
 
-def fake_run_task(repo_rec, repo, task, ctx, task_index):
-    attempt = fake_run_task.calls
+def fake_run_task(repo_rec, repo, task, ctx, task_index, attempt=1):
+    calls = fake_run_task.calls
     fake_run_task.calls += 1
-    if attempt == 0:
+    if calls == 0:
         return {
             "status": "failed",
             "changedCount": 0,
