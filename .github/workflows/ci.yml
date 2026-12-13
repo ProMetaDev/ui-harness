@@ -8,7 +8,9 @@ on:
 
 jobs:
   linux:
-    runs-on: ubuntu-latest
+    # 发布二进制必须在较老的 glibc 上构建；ubuntu-latest（24.04）会引入
+    # GLIBC_2.39 符号，Ubuntu 22.04 / Debian 12 用户无法运行。
+    runs-on: ubuntu-22.04
     env:
       # 本地没有 node 时那条检查会 SKIP；CI 上必须真跑。
       UI_REQUIRE_NODE: "1"
