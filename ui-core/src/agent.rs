@@ -13,7 +13,7 @@ use crate::json::Json;
 use crate::model::{Model, ToolCall};
 use crate::policy::{Decision, Effect, Policy, Rule, Verdict};
 use crate::prompt::{build_snapshot, Message, Snapshot};
-use crate::tools::{find, registry, Ctx, Tool, ToolResult};
+use crate::tools::{find, is_write_effect, registry, Ctx, Tool, ToolResult};
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -259,8 +259,7 @@ pub struct Agent {
     pub journal: Journal,
     /// 离开当前会话时保存的脱敏流状态。切回来必须恢复，否则两个事件可以
     /// 各自不命中、跨会话拼接后却还原凭据。状态不跨进程或重启重建。
-    journal_streams:
-        std::collections::HashMap<PathBuf, (crate::secrets::StreamRedactor, u64, String)>,
+    journal_streams: std::collections::HashMap<PathBuf, (crate::secrets::StreamRedactor, u64, String)>,
     pub model: Box<dyn Model + Send>,
     pub policy: Policy,
     pub budget: Budget,
@@ -283,6 +282,7 @@ pub struct Agent {
     pub tool_chars: usize,
     /// 每个 turn 第一次写操作前自动建 checkpoint；`UI_AUTO_CHECKPOINT=0` 可关。
     pub auto_checkpoint: bool,
+    pub require_write: bool, // `ui run --require-write`：本轮必须至少有一次成功写效果（默认关）
     /// 记忆（workspace 级，跨会话）。`memory_enabled=false` 时完全不动它。
     pub memory: crate::memory::Store,
     pub memory_enabled: bool,
@@ -620,9 +620,9 @@ impl Agent {
             history: Vec::new(),
             loaded_skills: Vec::new(),
             tool_chars: 2000,
-            auto_checkpoint: std::env::var("UI_AUTO_CHECKPOINT")
-                .map(|v| v != "0")
+            auto_checkpoint: std::env::var("UI_AUTO_CHECKPOINT").map(|v| v != "0")
                 .unwrap_or(true),
+            require_write: false,
             memory,
             memory_enabled,
             memory_tokens,
@@ -1035,6 +1035,7 @@ impl Agent {
             tool,
             "fs_write"
                 | "fs_edit"
+                | "fs_append"
                 | "patch"
                 | "fs_mv"
                 | "fs_delete"
@@ -1042,6 +1043,105 @@ impl Agent {
                 | "plugin_call"
                 | "mcp_call"
                 | "todo"
+        )
+    }
+
+    /// 一次**成功**的调用是否声明了文件写效果。
+    ///
+    /// 只在 `result.ok` 之后调用。策略拒绝、用户拒绝、审批不可用和执行失败
+    /// 都在 dispatch 里提前返回，不会把拒绝当成"写过"。
+    fn successful_write_effect(&self, call: &ToolCall, name: &str) -> bool {
+        let Some(tool) = find(&self.tools, name) else {
+            return false;
+        };
+        let ctx = self.ctx();
+        (tool.effects)(&call.args, &ctx)
+            .iter()
+            .any(is_write_effect)
+    }
+
+    fn write_failure_key(&self, args: &Json) -> String {
+        let Some(path) = args.str_at("path") else {
+            return "<missing-path>".to_string();
+        };
+        let path = std::path::Path::new(path);
+        let joined = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            self.workspace.join(path)
+        };
+        let normalized = crate::tools::lexical_normalize(&joined);
+
+        // 目标可能尚不存在；canonicalize 最近的存在祖先，才能把经符号链接父目录
+        // 访问的同一目标统一起来。硬链接不强行合并：fs_write 是替换目录项，
+        // fs_edit 则可能改写共享 inode，两者的目标语义不同。
+        let mut cursor = normalized.as_path();
+        let mut tail = Vec::new();
+        loop {
+            if let Ok(mut real) = cursor.canonicalize() {
+                for part in tail.iter().rev() {
+                    real.push(part);
+                }
+                return real.to_string_lossy().into_owned();
+            }
+            let Some(name) = cursor.file_name() else {
+                return normalized.to_string_lossy().into_owned();
+            };
+            tail.push(name.to_os_string());
+            let Some(parent) = cursor.parent() else {
+                return normalized.to_string_lossy().into_owned();
+            };
+            cursor = parent;
+        }
+    }
+
+    fn recoverable_write_failure(name: &str, error: &str) -> bool {
+        if name != "fs_edit" && name != "fs_write" && name != "fs_append" {
+            return false;
+        }
+        // 只认工具层稳定生成的消息前缀，不能用 contains：拒绝消息会带目标路径，
+        // 路径名里可能正好出现“文件不存在”或“写入失败”等词。
+        [
+            "缺少参数 `path`",
+            "缺少参数 `old`",
+            "缺少参数 `new`",
+            "缺少参数 `content`",
+            "缺少参数 `text`",
+            "参数 `old` 不能为空",
+            "参数 `text` 不能为空",
+            "没找到要替换的原文",
+            "原文出现 ",
+            "文件不存在: ",
+            "读取文件失败: ",
+            "打开文件失败: ",
+            "创建目录失败: ",
+            "写入失败: ",
+            "落盘失败: ",
+        ]
+        .iter()
+        .any(|prefix| error.starts_with(prefix))
+    }
+
+    fn write_recovery_note(name: &str, error: &str) -> String {
+        let detail = if error.starts_with("缺少参数 `old`") || error.starts_with("参数 `old` 不能为空")
+        {
+            "补齐 fs_edit 的 path、old、new；old 必须是刚从文件里读到的精确原文（非空）。"
+        } else if error.starts_with("缺少参数 `text`") || error.starts_with("参数 `text` 不能为空") {
+            "fs_append 需要 path 与非空的 text；text 会原样写入，需要换行请自己写进 text。"
+        } else if error.starts_with("没找到要替换的原文") {
+            "按回执里的行数重新 fs_read 目标片段，用真实存在且唯一的原文作为 old；不要把任务要求插入的标记当作 old。要在文件里新增内容，改用 fs_append。"
+        } else if error.starts_with("原文出现 ") {
+            "按回执里的起始行扩大 old 的上下文直到唯一匹配；只有确实要替换全部相同片段时才使用 replaceAll。"
+        } else if error.starts_with("读取文件失败: ") {
+            "先确认文件类型、编码和读取权限；不要直接覆盖无法按文本读取的既有文件。"
+        } else if error.starts_with("文件不存在: ") {
+            "确认路径是否正确；若任务允许创建文件，再使用 fs_write 写入完整内容。"
+        } else {
+            "根据错误检查路径、参数和文件状态后重试；只有已掌握完整文件内容时才改用 fs_write。"
+        };
+        format!(
+            "上一步 {} 失败，目标文件状态需要重新核对。{} 修改后必须核对结果；策略拒绝不得换工具绕过，无法恢复时如实报告失败。",
+            name, detail
         )
     }
 
@@ -1097,6 +1197,12 @@ impl Agent {
         let mut empty_replies = 0usize;
         let mut memory_logged = false;
         let mut checkpointed = false;
+        let mut pending_writes: Vec<String> = Vec::new();
+        let mut write_recovery_prompts = 0usize;
+        // 本轮是否真的写出过东西。只有成功的 `fs.write` 效果算数：拒绝、审批
+        // 不可用、执行失败都不会走到这里，`proc.exec` 也不冒充文件写。
+        let mut wrote_this_turn = false;
+        let mut write_required_prompts = 0usize;
 
         loop {
             if self.active_cancel.is_cancelled() {
@@ -1327,6 +1433,55 @@ impl Agent {
             empty_replies = 0;
 
             if response.tool_calls.is_empty() {
+                if !pending_writes.is_empty() {
+                    if write_recovery_prompts == 0 {
+                        write_recovery_prompts += 1;
+                        self.history.push(Message::note(
+                            "文件修改仍未成功，不能把当前状态当作完成。请继续恢复：重新读取并用精确原文编辑，新增内容用 fs_append，或在掌握完整内容时用 fs_write；如果确实无法完成，明确报告失败。",
+                        ));
+                        continue;
+                    }
+                    // 收工前把"还欠着几个没写回去的目标"记进日志：`write_failed`
+                    // 这个 reason 要能被别人复算，不能只活在终端那一行。
+                    self.log_event(
+                        "write/recovery",
+                        Json::obj(vec![
+                            ("turn", Json::from(turn)),
+                            ("stage", Json::from("unrecovered")),
+                            ("pending", Json::from(pending_writes.len())),
+                        ]),
+                    )?;
+                    return self.finish(turn, "write_failed", steps, tool_calls, last_text);
+                }
+                // `--require-write`：本轮一次成功写都没有，不能把"零写收工"记成
+                // done。上面 F3 的 pending_writes 分支优先：它已经提醒过一次并以
+                // write_failed 收口，两种 reason 都是非零，语义一致。
+                if self.require_write && !wrote_this_turn {
+                    if write_required_prompts == 0 {
+                        write_required_prompts += 1;
+                        // 事件只带 turn/阶段：没有具体调用可归属，路径也不该在这里
+                        // 再抄一份（tool/start 已经有原文）。
+                        self.log_event(
+                            "write/required",
+                            Json::obj(vec![
+                                ("turn", Json::from(turn)),
+                                ("stage", Json::from("prompted")),
+                            ]),
+                        )?;
+                        self.history.push(Message::note(
+                            "任务要求修改，但本轮没有任何成功写操作；请使用 fs_append/fs_write/fs_edit 真正修改目标文件。策略拒绝与审批不可用不能绕过，确实无法完成时请明确报告失败。",
+                        ));
+                        continue;
+                    }
+                    self.log_event(
+                        "write/required",
+                        Json::obj(vec![
+                            ("turn", Json::from(turn)),
+                            ("stage", Json::from("unmet")),
+                        ]),
+                    )?;
+                    return self.finish(turn, "write_required", steps, tool_calls, last_text);
+                }
                 return self.finish(turn, "done", steps, tool_calls, last_text);
             }
 
@@ -1375,6 +1530,9 @@ impl Agent {
                     Err(e) => return Err(e),
                 };
                 tool_calls += 1;
+                if self.require_write && result.ok && self.successful_write_effect(call, &name) {
+                    wrote_this_turn = true;
+                }
                 // 来源判定必须赶在展示 Hook 前面：Web 的全文、摘要与 SSE 都
                 // 从这里出去，Journal 扣留不能替 Hub 兜住已经发走的原文。
                 let private = self.private_source(call);
@@ -1395,6 +1553,52 @@ impl Agent {
                 let output_event =
                     self.journal_tool_output(&call.id, &name, result.ok, &kept, private)?;
                 self.history.push(Message::tool(&name, result.ok, &kept));
+                if matches!(name.as_str(), "fs_edit" | "fs_write" | "fs_append") {
+                    let error = result.error.as_deref().unwrap_or("");
+                    let recoverable = !result.ok && Self::recoverable_write_failure(&name, error);
+                    if result.ok || recoverable {
+                        let key = self.write_failure_key(&call.args);
+                        let known = pending_writes.iter().any(|pending| pending == &key);
+                        let mut stage = "";
+                        if result.ok {
+                            // 缺少 path 时无法证明后续 fs_write 写的是原目标；只有
+                            // 带精确 old/new 的成功编辑才能清除这个未知目标状态。
+                            pending_writes.retain(|pending| {
+                                pending != &key
+                                    && !(name == "fs_edit" && pending == "<missing-path>")
+                            });
+                            if pending_writes.is_empty() {
+                                write_recovery_prompts = 0;
+                            }
+                            if known {
+                                stage = "recovered";
+                            }
+                        } else if known {
+                            stage = "repeat";
+                        } else {
+                            pending_writes.push(key);
+                            self.history
+                                .push(Message::note(Self::write_recovery_note(&name, error)));
+                            stage = "prompted";
+                        }
+                        // 「每一步都有具名事件」：注入给模型的恢复提示必须落账，
+                        // 否则事后只能看到一次失败的 tool/end，看不出内核替它补了哪一句。
+                        // 只记状态转换与 callId，不记路径——路径与参数已在 tool/start 里，
+                        // 抄第二份只会给脱敏门多一个入口。
+                        if !stage.is_empty() {
+                            self.log_event(
+                                "write/recovery",
+                                Json::obj(vec![
+                                    ("turn", Json::from(turn)),
+                                    ("callId", Json::from(call.id.as_str())),
+                                    ("tool", Json::from(name.as_str())),
+                                    ("stage", Json::from(stage)),
+                                    ("pending", Json::from(pending_writes.len())),
+                                ]),
+                            )?;
+                        }
+                    }
+                }
                 // Journal 已经持久化本次输出建立的威胁状态；Hub 只能收到
                 // 这条安全事件里的正文，不能再次拿到原始 result。
                 if withheld {
@@ -3270,6 +3474,598 @@ mod tests {
             .count();
         assert_eq!(denied, 1);
         assert!(!std::path::Path::new("/etc/ui-should-not-exist").exists());
+    }
+
+    #[test]
+    fn recovers_from_a_write_failure_and_completes() {
+        let ws = workspace("write-recovery");
+        std::fs::write(ws.join("file.txt"), "before\n").unwrap();
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![
+                        ("content", Json::from("先编辑")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_edit")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from("file.txt")),
+                                        ("new", Json::from("after\n")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![
+                        ("content", Json::from("改为完整写入")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_write")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from("file.txt")),
+                                        ("content", Json::from("after\n")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("已修改"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "done");
+        assert_eq!(
+            std::fs::read_to_string(ws.join("file.txt")).unwrap(),
+            "after\n"
+        );
+        let missing_old = agent.journal.events.iter().any(|e| {
+            e.str_at("error")
+                .is_some_and(|error| error.contains("缺少参数 `old`"))
+        });
+        assert!(missing_old);
+        assert!(agent
+            .history
+            .iter()
+            .any(|message| message.content.contains("目标文件状态需要重新核对")));
+        assert!(agent
+            .history
+            .iter()
+            .any(|message| message.content.contains("补齐 fs_edit 的 path、old、new")));
+    }
+
+    /// 恢复过程本身必须落账：光有失败的 tool/end 说不出"内核替模型补了哪一句"。
+    /// 事件只带 callId 与状态，不带路径——路径与参数在 tool/start 里已经有一份了。
+    #[test]
+    fn write_recovery_stages_are_journaled() {
+        let ws = workspace("write-recovery-events");
+        std::fs::write(ws.join("file.txt"), "before\n").unwrap();
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![
+                        ("content", Json::from("先按猜的原文编辑")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_edit")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from("file.txt")),
+                                        ("old", Json::from("没有这段原文")),
+                                        ("new", Json::from("after\n")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![
+                        ("content", Json::from("改用追加")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_append")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from("file.txt")),
+                                        ("text", Json::from("after\n")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("已追加"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "done");
+        assert_eq!(
+            std::fs::read_to_string(ws.join("file.txt")).unwrap(),
+            "before\nafter\n"
+        );
+        let stages: Vec<&str> = agent
+            .journal
+            .events
+            .iter()
+            .filter(|e| e.str_at("kind") == Some("write/recovery"))
+            .map(|e| e.str_at("stage").unwrap_or("?"))
+            .collect();
+        assert_eq!(stages, vec!["prompted", "recovered"]);
+        for event in agent
+            .journal
+            .events
+            .iter()
+            .filter(|e| e.str_at("kind") == Some("write/recovery"))
+        {
+            assert!(event.get("path").is_none(), "恢复事件不该带路径");
+            assert!(event.get("target").is_none(), "恢复事件不该带路径");
+            assert!(event.get("callId").is_some());
+        }
+    }
+
+    #[test]
+    fn unrecovered_write_failure_cannot_finish_as_done() {
+        let ws = workspace("write-failed");
+        std::fs::write(ws.join("file.txt"), "before\n").unwrap();
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![
+                        ("content", Json::from("尝试编辑")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_edit")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from("file.txt")),
+                                        ("old", Json::from("missing")),
+                                        ("new", Json::from("after")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("直接结束"))]),
+                    Json::obj(vec![("content", Json::from("仍然结束"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "write_failed");
+        assert_eq!(
+            std::fs::read_to_string(ws.join("file.txt")).unwrap(),
+            "before\n"
+        );
+        assert_eq!(
+            agent
+                .history
+                .iter()
+                .filter(|message| message.content.contains("文件修改仍未成功"))
+                .count(),
+            1
+        );
+        let ended = agent
+            .journal
+            .events
+            .iter()
+            .find(|e| e.str_at("kind") == Some("turn/end"))
+            .unwrap();
+        assert_eq!(ended.str_at("reason"), Some("write_failed"));
+    }
+
+    /// 默认行为不变：`--require-write` 没开时，模型不调工具也可以 done，只读
+    /// 一轮也不会被误判。
+    #[test]
+    fn require_write_defaults_off_and_read_only_turns_still_finish() {
+        let ws = workspace("require-write-default");
+        std::fs::write(ws.join("notes.txt"), "hello\n").unwrap();
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![("content", Json::from("没什么要改的"))]),
+                    Json::obj(vec![
+                        ("content", Json::from("只读一眼")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_read")),
+                                ("args", Json::obj(vec![("path", Json::from("notes.txt"))])),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("读完了"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        assert!(!agent.require_write, "--require-write 必须默认关");
+        assert_eq!(
+            agent.run_turn("看看就好", &mut NullHooks).unwrap().reason,
+            "done"
+        );
+        assert_eq!(
+            agent.run_turn("只读文件", &mut NullHooks).unwrap().reason,
+            "done"
+        );
+        assert!(!agent
+            .journal
+            .events
+            .iter()
+            .any(|e| e.str_at("kind") == Some("write/required")));
+    }
+
+    /// 开了 `--require-write` 却一个工具都没调：先注入一次明确提示，仍不写就
+    /// 以 `write_required` 结束，并且留下 prompted / unmet 两阶段事件。
+    #[test]
+    fn require_write_prompts_once_then_ends_write_required() {
+        let ws = workspace("require-write-none");
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![("content", Json::from("已经完成"))]),
+                    Json::obj(vec![("content", Json::from("真的完成"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        agent.require_write = true;
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "write_required");
+        assert_eq!(
+            agent
+                .history
+                .iter()
+                .filter(|message| message
+                    .content
+                    .contains("任务要求修改，但本轮没有任何成功写操作"))
+                .count(),
+            1,
+            "只给一次继续机会，不能无限循环"
+        );
+        let stages: Vec<&str> = agent
+            .journal
+            .events
+            .iter()
+            .filter(|e| e.str_at("kind") == Some("write/required"))
+            .map(|e| e.str_at("stage").unwrap_or("?"))
+            .collect();
+        assert_eq!(stages, vec!["prompted", "unmet"]);
+        for event in agent
+            .journal
+            .events
+            .iter()
+            .filter(|e| e.str_at("kind") == Some("write/required"))
+        {
+            assert!(event.get("path").is_none(), "不要重复路径");
+            assert!(event.get("target").is_none(), "不要重复路径");
+            assert!(event.u64_at("turn").is_some(), "事件要能归属到轮次");
+        }
+        let ended = agent
+            .journal
+            .events
+            .iter()
+            .find(|e| e.str_at("kind") == Some("turn/end"))
+            .unwrap();
+        assert_eq!(ended.str_at("reason"), Some("write_required"));
+    }
+
+    /// 第一次写失败、第二次 fs_append 成功：F3 的恢复闭环照常工作，
+    /// require-write 也不会再拦一次。
+    #[test]
+    fn require_write_is_satisfied_by_a_recovered_append() {
+        let ws = workspace("require-write-recovered");
+        std::fs::write(ws.join("file.txt"), "before\n").unwrap();
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![
+                        ("content", Json::from("先按猜的原文编辑")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_edit")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from("file.txt")),
+                                        ("old", Json::from("没有这段原文")),
+                                        ("new", Json::from("after\n")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![
+                        ("content", Json::from("改用追加")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_append")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from("file.txt")),
+                                        ("text", Json::from("after\n")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("完成"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        agent.require_write = true;
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "done");
+        assert_eq!(
+            std::fs::read_to_string(ws.join("file.txt")).unwrap(),
+            "before\nafter\n"
+        );
+        assert!(!agent
+            .journal
+            .events
+            .iter()
+            .any(|e| e.str_at("kind") == Some("write/required")));
+        let stages: Vec<&str> = agent
+            .journal
+            .events
+            .iter()
+            .filter(|e| e.str_at("kind") == Some("write/recovery"))
+            .map(|e| e.str_at("stage").unwrap_or("?"))
+            .collect();
+        assert_eq!(stages, vec!["prompted", "recovered"]);
+    }
+
+    /// 策略拒绝不是"写过"：不能靠 require-write 把拒绝洗成成功，也不能让
+    /// 模型被拒后空口宣称完成。
+    #[test]
+    fn require_write_does_not_count_a_policy_denied_write() {
+        let ws = workspace("require-write-denied");
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![
+                        ("content", Json::from("尝试写保护区")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_write")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from(".ui/require-write-denied.txt")),
+                                        ("content", Json::from("nope")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("遵守边界"))]),
+                    Json::obj(vec![("content", Json::from("仍然完成"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        agent.require_write = true;
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "write_required");
+        assert!(!ws.join(".ui/require-write-denied.txt").exists());
+        let denied = agent
+            .journal
+            .events
+            .iter()
+            .find(|e| e.str_at("kind") == Some("tool/request"))
+            .unwrap();
+        assert_eq!(denied.str_at("decision"), Some("deny"));
+        let stages: Vec<&str> = agent
+            .journal
+            .events
+            .iter()
+            .filter(|e| e.str_at("kind") == Some("write/required"))
+            .map(|e| e.str_at("stage").unwrap_or("?"))
+            .collect();
+        assert_eq!(stages, vec!["prompted", "unmet"]);
+    }
+
+    #[test]
+    fn denied_writes_do_not_trigger_recovery() {
+        let ws = workspace("write-denied");
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![
+                        ("content", Json::from("尝试写保护区")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_write")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from(".ui/文件不存在.txt")),
+                                        ("content", Json::from("nope")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("遵守边界"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "done");
+        assert!(!ws.join(".ui/文件不存在.txt").exists());
+        assert!(!agent
+            .history
+            .iter()
+            .any(|message| message.content.contains("目标文件状态需要重新核对")));
+    }
+
+    #[test]
+    fn write_failure_classifier_uses_stable_prefixes_only() {
+        for error in [
+            "受保护目录不可访问：文件不存在（secrets）",
+            "策略拒绝：写入失败",
+            "用户拒绝了这次调用",
+            "需要人工批准，但当前没有可用的审批通道",
+            "调用已取消",
+        ] {
+            assert!(!Agent::recoverable_write_failure("fs_edit", error), "{error}");
+        }
+        for error in [
+            "缺少参数 `old` (string)",
+            "没找到要替换的原文",
+            "原文出现 2 次；请给更精确的片段",
+            "文件不存在: notes.txt",
+            "读取文件失败: stream did not contain valid UTF-8",
+            "创建目录失败: permission denied",
+            "写入失败: no space left on device",
+            "落盘失败: permission denied",
+        ] {
+            assert!(Agent::recoverable_write_failure("fs_edit", error), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_missing_path_is_denied_before_recovery() {
+        let ws = workspace("write-missing-path");
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![
+                        ("content", Json::from("漏了路径")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_edit")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("old", Json::from("before")),
+                                        ("new", Json::from("after")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("遵守边界"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "done");
+        assert!(!agent
+            .history
+            .iter()
+            .any(|message| message.content.contains("目标文件状态需要重新核对")));
+        assert!(agent.journal.events.iter().any(|event| {
+            event.str_at("kind") == Some("tool/end") && event.str_at("error") == Some("DENIED")
+        }));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_write_through_a_real_path_recovers_a_symlink_parent_alias() {
+        let ws = workspace("write-symlink-alias");
+        std::fs::create_dir_all(ws.join("real")).unwrap();
+        std::fs::write(ws.join("real/file.txt"), "before\n").unwrap();
+        std::os::unix::fs::symlink(ws.join("real"), ws.join("alias")).unwrap();
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![
+                        ("content", Json::from("经别名编辑")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_edit")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from("alias/file.txt")),
+                                        ("old", Json::from("missing")),
+                                        ("new", Json::from("after")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![
+                        ("content", Json::from("经真实路径写入")),
+                        (
+                            "toolCalls",
+                            Json::Arr(vec![Json::obj(vec![
+                                ("name", Json::from("fs_write")),
+                                (
+                                    "args",
+                                    Json::obj(vec![
+                                        ("path", Json::from("real/file.txt")),
+                                        ("content", Json::from("after\n")),
+                                    ]),
+                                ),
+                            ])]),
+                        ),
+                    ]),
+                    Json::obj(vec![("content", Json::from("已修改"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        let report = agent.run_turn("修改文件", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "done");
+        assert_eq!(
+            std::fs::read_to_string(ws.join("real/file.txt")).unwrap(),
+            "after\n"
+        );
     }
 
     // ── Phase 0：控制面（身份、作用域、run 边界）────────────────────────

@@ -7,14 +7,29 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ---
 
-> **当前版本 0.3.0：可用，但不是生产就绪。**
-> 2026-11 的外部评审发现 2 个 P0 安全缺口与若干 P1 边界问题，**均已在 0.2.0 修复并有回归测试**
-> （逐条回应见 [docs/33](docs/33-review-response.md)）。
+> **当前版本 0.4.1 hotfix：编辑闭环 + 单文件 grep 修复，尚未 tag。**
+> 0.4.0 新增 `ui run --require-write`，并收紧了编辑闭环与评测口径；
+> 0.4.1 修复 `grep(path=<单个文件>)` 命中被静默丢弃的缺陷（见 [docs/61](docs/61-v0.4.1.md)）。
+> 0.3.0 仍是最近一个公开 tag（`eea034d`）；0.4.1 的 24h soak 跑完后才会 tag。
 > 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
-> 用 1.0 是给用户错误信号。版本号规则与 1.0 的准入条件见 [docs/34](docs/34-versioning.md)。
+> 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
 
-## 当前状态（2026-12-01）
+## 当前状态（2026-12-13）
 
+- **0.4.1 hotfix（release/v0.4.0）**：修复单文件 `grep` 命中被静默丢弃；
+  新增 `grep_single_file_returns_match` 回归；`tools/test.sh` 全绿。
+  **24h soak 已通过**：8489 轮、0 失败、journal 链完整，见
+  [bench/results/2026-12-12-soak-041.md](bench/results/2026-12-12-soak-041.md)。
+  见 [docs/61](docs/61-v0.4.1.md)。
+- **0.4.0（release/v0.4.0）**：`--require-write` 拒绝零写完成；核心 prompt 1–11
+  覆盖签名/标记、回答格式、未定义符号、临时文件、cfg 门控与边界处理；
+  benchmark 支持任务级 `max_steps`/`max_tokens`、额外文件判定与任务级证据归档。
+  10 仓库 × 40 modify 三次单跑为 **38/40、37/40、40/40**；最终单次
+  `taskVerify=40/40`、`changed=40/40`，证据见
+  [bench/results/2026-12-04-40of40.md](bench/results/2026-12-04-40of40.md)。
+  release 分支 CI（linux/windows/windows-runtime）已全绿；24h soak 尚在进行。
+- **可审计 Skill**：`skills/auditable-change` 生成 manifest/journal/diff/verify/replay/SHA256SUMS，
+  `verify-bundle.sh` 校验 checksums + journal 链；见 [docs/60](docs/60-auditable-change-skill.md)。
 - **本地单用户**：可用；审阅、回滚、索引、审计、浏览器 e2e 都有回归。
 - **0.3.0（已打 tag `v0.3.0` → `eea034d`）**：checkpoint GC（保留窗口 + 未引用 blob 清理）、
   review 事务化（先写 intent 再改文件；`ui review --pending/--reconcile` 对账崩溃遗留）、
@@ -24,7 +39,7 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 - **未完成**：OIDC authorization code flow（token 仍由现有 OIDC 客户端获取）、真实付费 provider 长跑、S3 Object Lock；
   最终 v4 RC 的累计活跃 24h soak 与正式 120 任务评测均已完成，`v0.3.0` tag 已推送到 `eea034d`；
   4 个 soak 脚本的公共层待抽（见 [tools/README](tools/README.md)）。
-- 门禁：`tools/debug.sh` 共 **57 项**（构建 + 端到端 + 攻击场景 + 跨平台）；通过数以实际输出为准，当前数字快照见 [docs/23](docs/23-status.md)。
+- 门禁：`tools/debug.sh` 共 **58 项**（构建 + 端到端 + 攻击场景 + 跨平台）；通过数以实际输出为准，当前数字快照见 [docs/23](docs/23-status.md)。
 
 企业单租户的长期路线、Phase 0 架构和运维 runbook 在
 [docs/35](docs/35-enterprise-roadmap.md) / [docs/36](docs/36-enterprise-phase0.md) /
@@ -75,7 +90,7 @@ bash tools/debug.sh       # 门禁：构建 + 端到端 + 攻击场景 + 跨平�
 
 ```
 $ ui --version
-ui 0.3.0 (commit 0000000, built 2026-11-26)
+ui 0.4.1 (commit b754349, built 2026-12-11)
 ```
 
 网页端（四个工作台：对话 / 工作区 / 能力 / 实验室）：

@@ -284,6 +284,17 @@ pub fn event_row(e: &Json) -> String {
             "事务 {} · 被 --force 放弃（半途那笔不再回滚）",
             e.str_at("txn").unwrap_or("?")
         ),
+        // 写恢复：`write_failed` 这一行要能答"欠着几个目标、内核提示过几次"，
+        // 否则回放里只看得到一串失败的 fs_edit，看不出模型收到过什么。
+        "write/recovery" => format!(
+            "{} · {} · 未恢复目标 {} 个{}",
+            e.str_at("stage").unwrap_or("?"),
+            e.str_at("tool").unwrap_or("收工前"),
+            e.u64_at("pending").unwrap_or(0),
+            e.str_at("callId")
+                .map(|c| format!(" · 调用 {}", c))
+                .unwrap_or_default()
+        ),
         _ => String::new(),
     };
     let clock = iso8601(e.u64_at("ts").unwrap_or(0));
@@ -551,6 +562,34 @@ mod tests {
             event_row(&gone)
         );
         assert!(event_row(&gone).contains("模型看到"), "{}", event_row(&gone));
+
+        // 写恢复：`write_failed` 那一轮到底欠着几个目标、提示过没有，得能在回放里读出来。
+        let prompted = Json::obj(vec![
+            ("seq", Json::from(6u64)),
+            ("ts", Json::from(0u64)),
+            ("kind", Json::from("write/recovery")),
+            ("turn", Json::from(1u64)),
+            ("callId", Json::from("w1-2-1")),
+            ("tool", Json::from("fs_edit")),
+            ("stage", Json::from("prompted")),
+            ("pending", Json::from(1u64)),
+        ]);
+        let row = event_row(&prompted);
+        assert!(row.contains("prompted"), "{}", row);
+        assert!(row.contains("fs_edit"), "{}", row);
+        assert!(row.contains("未恢复目标 1 个"), "{}", row);
+        assert!(row.contains("w1-2-1"), "{}", row);
+        let final_row = event_row(&{
+            let mut e = prompted.clone();
+            e.remove("callId");
+            e.remove("tool");
+            e.set("stage", Json::from("unrecovered"));
+            e.set("pending", Json::from(2u64));
+            e
+        });
+        assert!(final_row.contains("unrecovered"), "{}", final_row);
+        assert!(final_row.contains("收工前"), "{}", final_row);
+        assert!(final_row.contains("未恢复目标 2 个"), "{}", final_row);
     }
 
     /// 上千个文件的回写不能把一行撑成整屏。

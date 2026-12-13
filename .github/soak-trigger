@@ -1,0 +1,4 @@
+# Change this file to trigger the 24h soak workflow.
+# It is intentionally separate from the workflow so normal pushes do not
+# start a 24h run.
+trigger: 1

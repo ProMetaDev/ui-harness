@@ -7,11 +7,14 @@
 ```bash
 UI_SOAK_SECONDS=86400 \
 UI_SOAK_INTERVAL=10 \
-UI_SOAK_WS=/tmp/ui-soak-24h \
-UI_SOAK_LOG=/tmp/ui-soak-24h.log \
-UI_SOAK_STATE=/tmp/ui-soak-24h-state.json \
+UI_SOAK_WS=$HOME/ui-soak-24h \
+UI_SOAK_LOG=$HOME/ui-soak-24h.log \
+UI_SOAK_STATE=$HOME/ui-soak-24h-state.json \
 bash tools/soak_long.sh
 ```
+
+> 不要把 workspace/state/log 放 `/tmp`：WSL 重启会清空 `/tmp`，state 会指向
+> 不存在的 workspace。放 `$HOME` 或其他持久 Linux 路径。
 
 - 每轮 `ui run --mock` + `ui verify`；
 - 每轮写 state；
@@ -19,15 +22,20 @@ bash tools/soak_long.sh
 - Ctrl-C/TERM 写 `phase=interrupted`，可续跑；
 - 结束写 `phase=passed`。
 
+> 二进制选择：显式 `UI_BIN` 优先；未设置时跟随 `UI_TARGET_DIR`（默认
+> `$HOME/ui-target`）。`tools/env.sh` 不再无条件覆盖外部 `UI_BIN`。
+> 跑 0.4.0 时建议显式设置 `UI_TARGET_DIR=/home/fairy/ui-release040-target`，
+> 并在启动后用 `jq -r .binary` 或 `grep binary` 核对 state。
+
 ## 断点续跑
 
 ```bash
 UI_SOAK_RESUME=1 \
 UI_SOAK_SECONDS=86400 \
 UI_SOAK_INTERVAL=10 \
-UI_SOAK_WS=/tmp/ui-soak-24h \
-UI_SOAK_LOG=/tmp/ui-soak-24h.log \
-UI_SOAK_STATE=/tmp/ui-soak-24h-state.json \
+UI_SOAK_WS=$HOME/ui-soak-24h \
+UI_SOAK_LOG=$HOME/ui-soak-24h.log \
+UI_SOAK_STATE=$HOME/ui-soak-24h-state.json \
 bash tools/soak_long.sh
 ```
 

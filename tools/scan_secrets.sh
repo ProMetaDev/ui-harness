@@ -54,7 +54,9 @@ DQ='"'
 SQ="'"
 
 RULE_RES=(
-  "sk-[A-Za-z0-9_-]{20,}"
+  # OpenAI keys use '-'/alnum; excluding '_' avoids matching task ids such as
+  # flask-m02-quote_header_value (the substring after the slash).
+  "sk-[A-Za-z0-9-]{20,}"
   "AKIA[0-9A-Z]{16}"
   "-----BEGIN [A-Z ]*PRIVATE KEY-----"
   "(api_key|apikey|token|secret)[[:space:]]*[:=][[:space:]]*[$DQ$SQ][A-Za-z0-9_-]{16,}[$DQ$SQ]"
