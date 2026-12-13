@@ -74,6 +74,26 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 | "崩溃了，中间那步做完没有？" | 不知道 | 哈希链 + `ui resume` 对账未完成的调用 |
 | "这条命令当时该不该放行？" | 只有当下的判断 | 三种模式的判定与日志格式解耦，`ui audit --as strict` 可以**事后重判**历史 |
 
+## 安装
+
+Linux x86_64 发布包：
+
+```bash
+sha256sum -c SHA256SUMS
+tar -xzf ui-<version>-linux-x86_64.tar.gz
+cd ui-<version>-linux-x86_64
+./ui --version
+./ui doctor
+```
+
+从源码：
+
+```bash
+cargo build --release -p ui-cli
+```
+
+完整说明：[docs/63-install.md](docs/63-install.md)
+
 ## 30 秒上手
 
 想先**看效果**再决定要不要装？不用 Rust、不用模型，30 秒：
