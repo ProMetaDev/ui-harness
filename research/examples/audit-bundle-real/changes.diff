@@ -1,0 +1,27 @@
+diff --git a/lib/utils.js b/lib/utils.js
+index 470f976..6a78851 100644
+--- a/lib/utils.js
++++ b/lib/utils.js
+@@ -1261,17 +1261,13 @@ function uiRcJoinUrlPath(base, path) {
+     return '';
+   }
+ 
+-  const trimmedBase = base.replace(/\/+$/, '');
+-  const trimmedPath = path.replace(/^\/+/, '');
++  const head = base.replace(/\/+$/, '');
++  const tail = path.replace(/^\/+/, '');
+ 
+-  if (trimmedBase === '') {
+-    return trimmedPath;
++  if (head === '' || tail === '') {
++    return head + tail;
+   }
+ 
+-  if (trimmedPath === '') {
+-    return trimmedBase;
+-  }
+-
+-  return `${trimmedBase}/${trimmedPath}`;
++  return head + '/' + tail;
+ }
+ // UI_RC_BENCH:axios-m01-JoinUrlPath:END

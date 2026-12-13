@@ -369,23 +369,25 @@ These should be separate columns, not folded into code capability.
 
 ### 5.6 Case study: a reviewable bundle
 
-`research/examples/audit-bundle/` is a real bundle produced by the
-`auditable-change` skill on a two-file demo repository, using a mock model:
+`research/examples/audit-bundle-real/` is a real bundle produced by the
+`auditable-change` skill on the public `axios` repository with DeepSeek:
 
 ```text
 outcome:      success
 run.rc:       0
 verifyRc:     0
-journal:      25 events, 1 turn, 3 tool calls
-taskVerify:   code passes (mock scenario edits greet.js)
-changed:      only greet.js
+journal:      76 events, 1 turn, 9 tool calls
+changed:      only lib/utils.js
+task hash:    422952187e4f59fb...
+ui sha256:    37b5a013b065...
+repo commit:  9e7f567bc2a6...
 ```
 
 The bundle contains:
 
 - `manifest.json` with UI SHA-256, repo commit, task hash, outcome;
 - `journal.jsonl` with the hash-chained tool/effect events;
-- `changes.diff` showing the exact return-expression edit;
+- `changes.diff` showing the exact `lib/utils.js` edit;
 - `verify.txt` showing a complete chain with no open turn/tool;
 - `SHA256SUMS` that verifies every file.
 
@@ -396,12 +398,13 @@ For a reviewer, the bundle answers four questions without trusting the model:
 3. what the harness observed (`journal.jsonl`);
 4. whether the evidence was modified (`SHA256SUMS`, `ui verify`).
 
-It does **not** establish semantic correctness. The bundle is a case study of
-reviewability, not a correctness proof; a human still reviews the diff and runs
-the repository tests.
+`research/examples/audit-bundle/` remains a minimal mock-model fixture
+(25 events, 3 tool calls) for readers who want to inspect the format without
+provider access.
 
-The example is deliberately small and uses a mock model. It demonstrates the
-evidence format, not a model capability claim.
+Neither bundle establishes semantic correctness. They are case studies of
+reviewability, not correctness proofs; a human still reviews the diff and runs
+the repository tests. The real bundle covers one repository and one provider.
 
 ### 5.7 Answers to the research questions
 

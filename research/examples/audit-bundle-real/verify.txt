@@ -1,0 +1,6 @@
+ok    哈希链完整
+日志  /home/fairy/audit-real/repo/.ui/audit/audit-20261213T022501Z.jsonl
+事件  76
+序号  1..76
+轮次 1  工具调用 9
+未完成 turn=false tools=0

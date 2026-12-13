@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "skill": "auditable-change@0.1.0",
+  "ui": {
+    "version": "ui 0.4.1 (commit unknown, built 2026-12-11)",
+    "sha256": "37b5a013b0655f4d08c9e17e243acdfa89429f585da37bff7bcd0e549d7978b8"
+  },
+  "repo": {
+    "path": "/home/fairy/audit-real/repo",
+    "commit": "9e7f567bc2a6c4e26a4200a7860ef3590252351d",
+    "dirtyBefore": "no"
+  },
+  "task": {
+    "sha256": "422952187e4f59fb4d93c1f17c177a3fd089b1ffa1b4d81efbdb2a0e9a54a279",
+    "file": "task.md"
+  },
+  "run": {
+    "rc": 0,
+    "verifyRc": 0
+  },
+  "outcome": "success",
+  "modelLabel": "DeepSeek (real audit bundle)",
+  "createdAt": "2026-12-13T02:25:01Z",
+  "journal": ".ui/audit/audit-20261213T022501Z.jsonl",
+  "changedFiles": [
+    " M lib/utils.js",
+    "?? .ui/"
+  ],
+  "providerCommandRecorded": false,
+  "notes": [
+    "changes.diff is git diff, so it does not include untracked files",
+    "verify.txt is the chain check; outcome does not imply semantic correctness"
+  ]
+}
