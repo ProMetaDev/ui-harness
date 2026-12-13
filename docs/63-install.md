@@ -55,9 +55,12 @@ cp -a your-workspace your-workspace.bak
 
 ## 平台
 
-- Linux x86_64：已有发布包；
-- Windows x86_64：CI 构建 `ui.exe`，发布包后续补；
+- Linux x86_64：发布包在 Ubuntu 22.04 上构建，要求 GLIBC >= 2.34；
+- Windows x86_64：发布 zip 内含 `ui.exe`；
 - macOS：从源码构建。
+
+> 早期 CI 用 Ubuntu 24.04 构建，会引入 GLIBC_2.39；0.4.2 起已改为
+> Ubuntu 22.04 构建，Ubuntu 22.04 / Debian 12 可直接运行。
 
 ## 不做的事
 
