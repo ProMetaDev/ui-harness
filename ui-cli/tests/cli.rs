@@ -1709,7 +1709,6 @@ fn all_boolean_switches_keep_a_following_subcommand() {
         "--all",
         "--force",
         "--isolate",
-        "--help",
         "--no-tools",
         "--no-splash",
     ]
@@ -1748,4 +1747,32 @@ fn all_boolean_switches_keep_a_following_subcommand() {
             stdout
         );
     }
+}
+
+#[test]
+fn subcommand_help_does_not_execute() {
+    for (cmd, needle) in [
+        ("run", "--task"),
+        ("verify", "--workspace"),
+        ("export", "--workspace"),
+    ] {
+        let out = Command::new(bin())
+            .args([cmd, "--help"])
+            .output()
+            .expect("help");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{} --help failed: {}", cmd, stdout);
+        assert!(stdout.contains(needle), "{} missing usage: {}", cmd, stdout);
+    }
+}
+
+#[test]
+fn global_help_before_command_shows_help() {
+    let out = Command::new(bin())
+        .args(["--help", "run"])
+        .output()
+        .expect("help");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "global help failed: {}", stdout);
+    assert!(stdout.contains("ui run"), "global help missing run: {}", stdout);
 }
