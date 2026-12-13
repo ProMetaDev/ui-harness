@@ -8,7 +8,9 @@
 - `literal_search` 的 fallback 支持单文件；单文件 `Permission denied`
   不再折成“无匹配”。
 - 新增 `grep_single_file_returns_match` 回归；`tools/test.sh` 全绿。
-- 0.4.0 的 soak 二进制不含此修复，需要按 0.4.1 重跑。
+- 0.4.0 的 soak 二进制不含此修复；0.4.1 已用 GitHub Actions 分 5 段
+  跑完 24h active soak：8489 轮、0 失败、journal 33956 事件、链完整
+  （run 48692911093，见 `bench/results/2026-12-12-soak-041.md`）。
 
 ## 2026-12-05 · 0.4.0 编辑闭环与可审计 Skill
 

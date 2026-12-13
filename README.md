@@ -14,11 +14,13 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 > 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
 > 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
 
-## 当前状态（2026-12-11）
+## 当前状态（2026-12-13）
 
 - **0.4.1 hotfix（release/v0.4.0）**：修复单文件 `grep` 命中被静默丢弃；
   新增 `grep_single_file_returns_match` 回归；`tools/test.sh` 全绿。
-  24h soak 需要按 0.4.1 重跑。见 [docs/61](docs/61-v0.4.1.md)。
+  **24h soak 已通过**：8489 轮、0 失败、journal 链完整，见
+  [bench/results/2026-12-12-soak-041.md](bench/results/2026-12-12-soak-041.md)。
+  见 [docs/61](docs/61-v0.4.1.md)。
 - **0.4.0（release/v0.4.0）**：`--require-write` 拒绝零写完成；核心 prompt 1–11
   覆盖签名/标记、回答格式、未定义符号、临时文件、cfg 门控与边界处理；
   benchmark 支持任务级 `max_steps`/`max_tokens`、额外文件判定与任务级证据归档。
