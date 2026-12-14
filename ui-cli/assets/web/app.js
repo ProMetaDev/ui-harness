@@ -47,7 +47,7 @@
       $('#crumbProject').textContent = name;
       $('#modelSel').textContent = '';
       const opt = document.createElement('option');
-      opt.textContent = meta.model || '当前模型'; opt.value = meta.model || '';
+      opt.textContent = meta.model === 'external' ? '外部模型' : (meta.model || '当前模型'); opt.value = meta.model || '';
       $('#modelSel').appendChild(opt);
       renderTools(meta.tools || []);
       renderTasks();
@@ -242,6 +242,9 @@
       const cks = Array.isArray(cps) ? cps : [];
       state.checkpoint = st.checkpoint || (cks[0] && cks[0].id) || '';
       $('#reviewBtn').disabled = !state.checkpoint;
+      const auditSub = $('#auditSub');
+      if (auditSub) auditSub.textContent = st.busy ? '任务执行中' : state.checkpoint ? '本次修改已记录' : '等待任务开始';
+      if (!st.busy && state.checkpoint) updateFlow({type:'turn'});
       if (state.checkpoint && cks.length) {
         const diff = await json('/api/diff?checkpoint=' + encodeURIComponent(state.checkpoint));
         state.changes = diff;
@@ -348,7 +351,7 @@
   function handle(ev) {
     switch (ev.type) {
       case 'session':
-        if (ev.model) { const o = $('#modelSel option'); if (o) o.textContent = ev.model; }
+        if (ev.model) { const o = $('#modelSel option'); if (o) o.textContent = ev.model === 'external' ? '外部模型' : ev.model; }
         break;
       case 'user':
         addMessage('user', ev.text); break;
