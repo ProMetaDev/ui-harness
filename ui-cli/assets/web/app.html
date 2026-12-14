@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI Harness · 工作台</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">UI</span>Harness<small>for developers</small></div>
+    <nav class="topnav" aria-label="主导航"><button class="active">工作台</button><button id="navRecord">记录</button></nav>
+    <button class="project" id="projectBtn" aria-label="项目"><span class="dot done"></span><span class="repo" id="projectName">工作区</span><span class="branch" id="projectBranch">/ main</span></button>
+    <span class="spacer"></span>
+    <a class="btn ghost" href="/" title="完整审计界面" style="text-decoration:none">高级界面</a>
+    <div class="avatar">UI</div>
+  </header>
+
+  <div class="workbench">
+    <aside class="left" aria-label="工作区">
+      <div class="side-section">
+        <div class="side-label">工作区</div>
+        <div class="workspace-card"><span class="repo-box">ax</span><div><b id="wsName">工作区</b><small id="wsPath">正在读取…</small></div><span class="chev">⌄</span></div>
+      </div>
+      <div class="side-section">
+        <div class="side-label">工具 <span class="more">⋯</span></div>
+        <div class="tool-grid" id="tools"></div>
+      </div>
+      <div class="side-section">
+        <div class="side-label">文件 <span class="more">＋</span></div>
+        <div class="tree" id="tree"></div>
+      </div>
+      <div class="side-section">
+        <div class="side-label">任务 <span class="more">＋</span></div>
+        <div id="tasks"></div>
+      </div>
+    </aside>
+
+    <main class="center">
+      <div class="center-head">
+        <div class="task-title-row">
+          <div><div class="eyebrow"><b id="crumbProject">axios</b> / main · 本地工作区</div><h1 id="taskTitle">新任务</h1></div>
+          <div class="head-actions"><button class="btn ghost" id="stopBtn" disabled>停止</button><button class="btn primary" id="reviewBtn" disabled>审阅修改</button></div>
+        </div>
+        <div class="param-bar" aria-label="任务参数">
+          <label class="param">模型 <select id="modelSel"><option>当前模型</option></select></label>
+          <label class="param">权限 <select id="permSel"><option>标准</option><option>只读</option><option>严格</option></select></label>
+          <label class="param">最大步数 <input id="maxSteps" type="number" value="20" min="1" max="100"></label>
+          <label class="param"><input id="autoVerify" type="checkbox" class="check" checked> 自动验证</label>
+          <span class="param-hint">参数只影响下一次运行</span>
+        </div>
+      </div>
+      <div class="chat" id="chat"><div class="chat-inner" id="messages"><div class="msg"><div class="body"><p style="color:var(--muted)">正在连接…</p></div></div></div></div>
+      <div class="composer-wrap">
+        <div class="composer">
+          <textarea id="input" aria-label="输入任务" placeholder="描述你想让 Agent 完成的事，例如：把 README 的安装步骤补全"></textarea>
+          <div class="composer-foot"><span class="hint">Enter 发送 · Shift+Enter 换行</span><button class="send" id="send" aria-label="发送">↑</button></div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="right" aria-label="执行指标与审计">
+      <div class="right-top">
+        <div class="right-title"><b>本次执行</b><button aria-label="设置">⋯</button></div>
+        <div class="run-state"><span class="dot" id="runDot"></span><b id="runText">空闲</b><span class="elapsed" id="elapsed"></span></div>
+        <div class="metric-grid">
+          <div class="metric"><b id="mFiles">—</b><span>修改文件</span></div>
+          <div class="metric"><b><span class="up" id="mAdd">—</span> <span style="color:#a34b45" id="mDel">—</span></b><span>行变更</span></div>
+          <div class="metric"><b><span id="mSteps">—</span> / 5</b><span>步骤</span></div>
+          <div class="metric"><b id="mEvents">0</b><span>审计事件</span></div>
+        </div>
+        <div class="audit-card"><div class="shield"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></div><div><b id="auditText">执行记录</b><small id="auditSub">等待任务开始</small></div><button id="auditBtn">查看 →</button></div>
+      </div>
+      <div class="flow-wrap">
+        <div class="flow-title"><b>任务流程</b><span>模型执行 · 实时记录</span></div>
+        <div class="flow-sub">每个节点都对应一段可验证的执行记录。</div>
+        <div class="flow" id="flow"></div>
+        <div class="flow-note"><b>✓ 每一步都在写入执行记录</b><br>完成后可从这里看到一个完整、可验证的任务轨迹。</div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="overlay" id="overlay" hidden><div class="modal" role="dialog" aria-modal="true" aria-label="详情"><div class="modal-head"><div><h2 id="modalTitle">详情</h2><p id="modalSub"></p></div><button class="close" id="closeModal">×</button></div><div class="modal-body" id="modalBody"></div><div class="modal-foot" id="modalFoot"></div></div></div>
+<script src="/app.js" defer></script>
+</body>
+</html>

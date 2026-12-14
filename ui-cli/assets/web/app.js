@@ -1,0 +1,445 @@
+/* UI V5 / Phase 0-1: workbench shell wired to the existing /api.
+   No framework, no third-party runtime. */
+(function () {
+  'use strict';
+  const $ = (s, root) => (root || document).querySelector(s);
+  const $$ = (s, root) => Array.from((root || document).querySelectorAll(s));
+  const state = {
+    meta: null, ready: null, sessions: [], busy: false, seq: 0,
+    eventLog: [], approvalSeq: 0, checkpoint: '', changes: null,
+    treePath: '', messageCount: 0, lastTurn: null
+  };
+  let es = null;
+  let reconnectTimer = null;
+
+  function toast(text) {
+    const t = $('#toast'); t.textContent = text; t.classList.add('show');
+    clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 2400);
+  }
+  async function json(url, opts) {
+    const r = await fetch(url, opts);
+    const t = await r.text();
+    let d = null;
+    try { d = JSON.parse(t); } catch (e) {}
+    if (!r.ok) throw new Error((d && (d.error || d.reason)) || ('HTTP ' + r.status));
+    return d;
+  }
+  function fmtTime(ts) {
+    try { return new Date(ts || Date.now()).toLocaleTimeString('zh-CN', {hour12:false}); }
+    catch (e) { return ''; }
+  }
+  function basename(p) {
+    return String(p || '').replace(/\\/g, '/').split('/').filter(Boolean).pop() || '工作区';
+  }
+
+  /* ---------- meta ---------- */
+  async function loadMeta() {
+    try {
+      const [meta, ready, sessions] = await Promise.all([
+        json('/api/meta'), json('/api/ready'), json('/api/sessions')
+      ]);
+      state.meta = meta; state.ready = ready;
+      state.sessions = (sessions && sessions.sessions) || [];
+      const name = basename(meta.workspace);
+      $('#projectName').textContent = name;
+      $('#wsName').textContent = name;
+      $('#wsPath').textContent = meta.workspace || '';
+      $('#crumbProject').textContent = name;
+      $('#modelSel').textContent = '';
+      const opt = document.createElement('option');
+      opt.textContent = meta.model || '当前模型'; opt.value = meta.model || '';
+      $('#modelSel').appendChild(opt);
+      renderTools(meta.tools || []);
+      renderTasks();
+      await loadTree('');
+    } catch (e) {
+      addSystem('无法读取工作区：' + e.message);
+    }
+  }
+  function renderTools(tools) {
+    const box = $('#tools'); if (!box) return;
+    box.textContent = '';
+    tools.forEach((t) => {
+      const b = document.createElement('button');
+      b.className = 'tool on'; b.type = 'button';
+      b.title = '点击查看工具说明（启停由启动参数控制）';
+      const dot = document.createElement('span'); dot.className = 'tdot';
+      const ti = document.createElement('span'); ti.className = 'ti'; ti.textContent = '•';
+      b.appendChild(dot); b.appendChild(ti); b.appendChild(document.createTextNode(t.name || ''));
+      b.addEventListener('click', () => {
+        openModal('工具 · ' + (t.name || ''), t.summary || '无说明', '该工具由启动参数启用；本轮工具集合由服务端控制。');
+      });
+      box.appendChild(b);
+    });
+  }
+
+  /* ---------- files ---------- */
+  async function loadTree(path) {
+    state.treePath = path || '';
+    try {
+      const d = await json('/api/tree?path=' + encodeURIComponent(state.treePath));
+      const rows = d.entries || [];
+      const tree = $('#tree'); tree.textContent = '';
+      if (state.treePath) {
+        const up = document.createElement('button');
+        up.className = 'tree-row'; up.innerHTML = '<span class="caret">‹</span><span class="fi">▱</span><span class="fname">..</span>';
+        up.addEventListener('click', () => {
+          const parts = state.treePath.split('/').filter(Boolean);
+          parts.pop();
+          loadTree(parts.join('/'));
+        });
+        tree.appendChild(up);
+      }
+      rows.forEach((e) => {
+        const b = document.createElement('button');
+        b.className = 'tree-row';
+        const caret = document.createElement('span'); caret.className = 'caret'; caret.textContent = e.dir ? '▸' : '';
+        const fi = document.createElement('span'); fi.className = 'fi'; fi.textContent = e.dir ? '▱' : '▤';
+        const fn = document.createElement('span'); fn.className = 'fname'; fn.textContent = e.name;
+        b.appendChild(caret); b.appendChild(fi); b.appendChild(fn);
+        b.addEventListener('click', () => {
+          const next = state.treePath ? state.treePath + '/' + e.name : e.name;
+          if (e.dir) loadTree(next); else openFile(next);
+        });
+        tree.appendChild(b);
+      });
+      if (!rows.length) {
+        const empty = document.createElement('div'); empty.className = 'side-empty'; empty.textContent = '空目录或无法读取';
+        tree.appendChild(empty);
+      }
+    } catch (e) {}
+  }
+  async function openFile(path) {
+    try {
+      const d = await json('/api/file?path=' + encodeURIComponent(path));
+      if (!d.ok) { toast(d.error || '无法读取文件'); return; }
+      openModal(path, (d.bytes || 0) + ' 字节' + (d.truncated ? ' · 已截断' : ''), d.text || '', true);
+    } catch (e) { toast('无法读取文件：' + e.message); }
+  }
+
+  /* ---------- tasks ---------- */
+  function renderTasks() {
+    const box = $('#tasks'); if (!box) return;
+    box.textContent = '';
+    state.sessions.forEach((s) => {
+      const b = document.createElement('div');
+      b.className = 'task-row' + (s.current ? ' active' : '');
+      const dot = document.createElement('span'); dot.className = 'dot done';
+      const wrap = document.createElement('div');
+      const title = document.createElement('b'); title.textContent = s.name || 'default';
+      const sub = document.createElement('small'); sub.textContent = (s.events || 0) + ' 个事件' + (s.current ? ' · 当前' : '');
+      wrap.appendChild(title); wrap.appendChild(sub);
+      const time = document.createElement('time'); time.textContent = s.current ? 'now' : '';
+      b.appendChild(dot); b.appendChild(wrap); b.appendChild(time);
+      b.addEventListener('click', () => switchSession(s.name));
+      box.appendChild(b);
+    });
+    if (!state.sessions.length) {
+      const e = document.createElement('div'); e.className = 'side-empty'; e.textContent = '还没有任务';
+      box.appendChild(e);
+    }
+  }
+  async function switchSession(name) {
+    try {
+      await json('/api/session', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({name})});
+      state.seq = 0; state.messagesClear = true; $('#messages').textContent = '';
+      if (es) es.close();
+      connect();
+    } catch (e) { toast('切换任务失败：' + e.message); }
+  }
+
+  /* ---------- messages ---------- */
+  function addMessage(role, text, meta) {
+    const box = $('#messages'); if (!box) return null;
+    const msg = document.createElement('div'); msg.className = 'msg ' + (role === 'user' ? 'user' : 'agent');
+    const ava = document.createElement('div'); ava.className = 'ava'; ava.textContent = role === 'user' ? '你' : 'AI';
+    const body = document.createElement('div'); body.className = 'body';
+    const name = document.createElement('div'); name.className = 'name';
+    name.innerHTML = '<b>' + (role === 'user' ? '你' : 'Agent') + '</b>';
+    if (meta) {
+      const s = document.createElement('span'); s.style.color = 'var(--accent)'; s.textContent = meta; name.appendChild(s);
+    }
+    const p = document.createElement('p'); p.textContent = text || '';
+    body.appendChild(name); body.appendChild(p);
+    msg.appendChild(ava); msg.appendChild(body); box.appendChild(msg);
+    state.messageCount++;
+    scrollBottom();
+    return msg;
+  }
+  function addSystem(text) {
+    const box = $('#messages'); if (!box) return;
+    const msg = document.createElement('div'); msg.className = 'msg agent';
+    const ava = document.createElement('div'); ava.className = 'ava'; ava.textContent = '·';
+    const body = document.createElement('div'); body.className = 'body';
+    const p = document.createElement('p'); p.style.color = 'var(--muted)'; p.style.fontSize = '12px'; p.textContent = text;
+    body.appendChild(p); msg.appendChild(ava); msg.appendChild(body); box.appendChild(msg);
+    scrollBottom();
+  }
+  function addTool(name, detail) {
+    const box = $('#messages'); if (!box) return;
+    const msg = document.createElement('div'); msg.className = 'msg agent';
+    const body = document.createElement('div'); body.className = 'body';
+    const line = document.createElement('div'); line.className = 'step-line';
+    const ico = document.createElement('span'); ico.className = 'sico'; ico.textContent = '›';
+    line.appendChild(ico); line.appendChild(document.createTextNode(' ' + name + (detail ? ' · ' + detail : '')));
+    body.appendChild(line); msg.appendChild(body); box.appendChild(msg);
+    scrollBottom();
+  }
+  function addApproval(ev) {
+    const box = $('#messages'); if (!box) return;
+    const card = document.createElement('div');
+    card.className = 'msg agent approval-card';
+    card.dataset.approvalId = ev.approvalId || '';
+    const body = document.createElement('div'); body.className = 'body';
+    const h = document.createElement('p'); h.innerHTML = '<b>需要你的批准</b>';
+    const d = document.createElement('p'); d.style.color = 'var(--muted)'; d.style.fontSize = '12px';
+    d.textContent = (ev.tool || 'tool') + (ev.reason ? ' · ' + ev.reason : '') + (ev.args ? '\n' + ev.args : '');
+    const row = document.createElement('div'); row.style.display = 'flex'; row.style.gap = '6px'; row.style.marginTop = '8px';
+    [['允许', 'once'], ['本次会话允许', 'always'], ['拒绝', 'deny']].forEach(([label, verdict]) => {
+      const b = document.createElement('button'); b.className = 'btn'; b.textContent = label;
+      b.addEventListener('click', () => answerApproval(ev, verdict, card));
+      row.appendChild(b);
+    });
+    body.appendChild(h); body.appendChild(d); body.appendChild(row); card.appendChild(body); box.appendChild(card);
+    scrollBottom();
+  }
+  async function answerApproval(ev, verdict, card) {
+    try {
+      const out = await json('/api/approve', {
+        method: 'POST', headers: {'content-type':'application/json'},
+        body: JSON.stringify({verdict, approvalId: ev.approvalId, callId: ev.callId})
+      });
+      if (out && out.ok === false) { toast(out.reason || '审批状态已变化'); return; }
+      card.remove();
+      toast('已' + (verdict === 'deny' ? '拒绝' : '允许') + '该操作');
+    } catch (e) { toast('审批失败：' + e.message); }
+  }
+  function scrollBottom() {
+    const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight;
+  }
+
+  /* ---------- metrics / review ---------- */
+  function setBusy(busy) {
+    state.busy = busy;
+    $('#stopBtn').disabled = !busy;
+    const dot = $('#runDot'), txt = $('#runText');
+    dot.className = 'dot ' + (busy ? 'running' : 'done');
+    txt.textContent = busy ? '正在执行' : '空闲';
+  }
+  function countPatch(patch) {
+    let add = 0, del = 0;
+    String(patch || '').split('\n').forEach((l) => {
+      if (l.startsWith('+') && !l.startsWith('+++')) add++;
+      if (l.startsWith('-') && !l.startsWith('---')) del++;
+    });
+    return [add, del];
+  }
+  async function refreshRun() {
+    try {
+      const [st, cps] = await Promise.all([json('/api/state'), json('/api/checkpoints')]);
+      state.busy = !!st.busy;
+      $('#stopBtn').disabled = !st.busy;
+      const cks = Array.isArray(cps) ? cps : [];
+      state.checkpoint = st.checkpoint || (cks[0] && cks[0].id) || '';
+      $('#reviewBtn').disabled = !state.checkpoint;
+      if (state.checkpoint && cks.length) {
+        const diff = await json('/api/diff?checkpoint=' + encodeURIComponent(state.checkpoint));
+        state.changes = diff;
+        let add = 0, del = 0;
+        (diff.changes || []).forEach((c) => {
+          const n = countPatch(c.patch); add += n[0]; del += n[1];
+        });
+        $('#mFiles').textContent = (diff.changes || []).length;
+        $('#mAdd').textContent = '+' + add;
+        $('#mDel').textContent = '−' + del;
+      }
+    } catch (e) {}
+  }
+
+  function openReview() {
+    const diff = state.changes;
+    if (!state.checkpoint || !diff) { toast('还没有可审阅的修改'); return; }
+    const changes = diff.changes || [];
+    const body = $('#modalBody'); body.textContent = '';
+    const list = document.createElement('div');
+    const accepted = [];
+    if (!changes.length) {
+      openModal('审阅修改', '工作区与 checkpoint 一致', '没有需要处理的修改。');
+      return;
+    }
+    changes.forEach((c) => {
+      const row = document.createElement('div'); row.className = 'file-row';
+      const ico = document.createElement('span'); ico.textContent = '▤';
+      const path = document.createElement('span'); path.className = 'path'; path.textContent = c.path;
+      const [a, d] = countPatch(c.patch);
+      const add = document.createElement('span'); add.className = 'add'; add.textContent = '+' + a;
+      const del = document.createElement('span'); del.className = 'del'; del.textContent = '−' + d;
+      row.appendChild(ico); row.appendChild(path); row.appendChild(add); row.appendChild(del);
+      list.appendChild(row);
+      if (c.hunks && c.hunks.length) c.hunks.forEach((h) => accepted.push(h.id));
+      else accepted.push(c.path);
+    });
+    body.appendChild(list);
+    const pre = document.createElement('pre'); pre.style.marginTop = '12px'; pre.style.maxHeight = '300px'; pre.style.overflow = 'auto';
+    pre.textContent = changes.map((c) => c.patch || '').join('\n').slice(0, 20000);
+    body.appendChild(pre);
+    $('#modalTitle').textContent = '审阅修改';
+    $('#modalSub').textContent = changes.length + ' 个文件 · 接受后会写入正式工作区';
+    $('#modalFoot').innerHTML = '<span class="hint">未选中的 hunk 会回退到 checkpoint。</span>' +
+      '<button class="btn" id="mAccept">接受全部</button>';
+    $('#overlay').hidden = false;
+    $('#closeModal').focus();
+    const btn = $('#mAccept');
+    if (btn) btn.onclick = async () => {
+      try {
+        await json('/api/review', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({checkpoint: state.checkpoint, accepted, confirm: true})});
+        closeModal(); toast('已应用修改'); refreshRun();
+      } catch (e) { toast('应用失败：' + e.message); }
+    };
+  }
+  function openAudit() {
+    const body = $('#modalBody'); body.textContent = '';
+    const head = document.createElement('div');
+    head.style.cssText = 'border:1px solid var(--line);border-radius:9px;padding:10px;margin-bottom:8px;color:var(--muted);font-size:12px';
+    head.textContent = '当前会话 ' + state.eventLog.length + ' 个事件。完整哈希链与导出在旧高级界面/记录页中保留。';
+    body.appendChild(head);
+    state.eventLog.slice(-30).reverse().forEach((ev) => {
+      const row = document.createElement('div'); row.className = 'audit-row';
+      const t = document.createElement('span'); t.className = 't'; t.textContent = fmtTime(ev.ts);
+      const w = document.createElement('div'); w.className = 'what'; w.textContent = ev.type;
+      const s = document.createElement('span'); s.textContent = ev.text || '';
+      w.appendChild(s); row.appendChild(t); row.appendChild(w); body.appendChild(row);
+    });
+    $('#modalTitle').textContent = '执行记录';
+    $('#modalSub').textContent = '最近事件 · 完整记录在高级界面';
+    $('#modalFoot').innerHTML = '<span class="hint">记录页和导出能力在下一阶段接入。</span>';
+    $('#overlay').hidden = false;
+  }
+  function openModal(title, sub, body, isCode) {
+    $('#modalTitle').textContent = title; $('#modalSub').textContent = sub || '';
+    const b = $('#modalBody'); b.textContent = '';
+    if (isCode) {
+      const pre = document.createElement('pre'); pre.style.cssText = 'white-space:pre-wrap;word-break:break-word;font:12px/1.55 ui-monospace,monospace;margin:0'; pre.textContent = body;
+      b.appendChild(pre);
+    } else if (typeof body === 'string') {
+      const p = document.createElement('p'); p.style.cssText = 'color:var(--muted);font-size:13px;margin:0'; p.textContent = body; b.appendChild(p);
+    }
+    $('#modalFoot').innerHTML = '<span class="hint"></span><button class="btn" id="mClose">关闭</button>';
+    const c = $('#mClose'); if (c) c.onclick = closeModal;
+    $('#overlay').hidden = false; $('#closeModal').focus();
+  }
+  function closeModal() { $('#overlay').hidden = true; }
+
+  /* ---------- SSE ---------- */
+  function connect() {
+    if (es) es.close();
+    es = new EventSource('/api/events?since=' + state.seq);
+    es.onmessage = (e) => {
+      let ev; try { ev = JSON.parse(e.data); } catch (_) { return; }
+      if (typeof ev.seq === 'number') state.seq = ev.seq;
+      state.eventLog.push(ev);
+      handle(ev);
+    };
+    es.onerror = () => {
+      if (reconnectTimer) return;
+      reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, 1500);
+    };
+  }
+  function handle(ev) {
+    switch (ev.type) {
+      case 'session':
+        if (ev.model) { const o = $('#modelSel option'); if (o) o.textContent = ev.model; }
+        break;
+      case 'user':
+        addMessage('user', ev.text); break;
+      case 'assistant':
+        addMessage('agent', ev.text, 'DeepSeek'); break;
+      case 'tool':
+        addTool(ev.name || 'tool', ev.detail || ''); break;
+      case 'approval':
+        addApproval(ev); break;
+      case 'approved':
+        ['[data-approval-id="' + ev.approvalId + '"]'].forEach((sel) => { const n = $(sel); if (n) n.remove(); });
+        break;
+      case 'error':
+        addSystem('错误：' + (ev.message || '未知')); break;
+      case 'turn':
+        setBusy(false); refreshRun(); break;
+      case 'task-started':
+        setBusy(true); break;
+      case 'task-cancelled':
+      case 'cancel-requested':
+        setBusy(false); break;
+      case 'events-dropped':
+        addSystem('事件窗口已向前移动，部分日志未显示。'); break;
+      case 'session-switched':
+        $('#messages').textContent = ''; state.seq = 0; break;
+      default:
+        break;
+    }
+    updateFlow(ev);
+    $('#mEvents').textContent = state.eventLog.length;
+    scrollBottom();
+  }
+  function updateFlow(ev) {
+    const flow = $('#flow'); if (!flow) return;
+    const steps = [
+      ['understand', '理解仓库', '读取相关文件'],
+      ['plan', '计划', '确定修改范围'],
+      ['edit', '编辑', '正在更新文件'],
+      ['verify', '验证', '检查结果'],
+      ['review', '审阅', '等待你确认']
+    ];
+    const icons = {understand:'✓', plan:'✓', edit:'✎', verify:'✓', review:'▤'};
+    flow.textContent = '';
+    let active = 'understand';
+    if (ev.type === 'tool' && /edit|write|patch/i.test(ev.name || '')) active = 'edit';
+    if (ev.type === 'tool' && /shell|test|verify/i.test(ev.name || '')) active = 'verify';
+    if (ev.type === 'turn') active = 'review';
+    steps.forEach(([id, label, sub], i) => {
+      const status = ev.type === 'turn' ? 'done' : (i < steps.findIndex((x) => x[0] === active) ? 'done' : (i === steps.findIndex((x) => x[0] === active) ? 'active' : 'pending'));
+      const node = document.createElement('button'); node.className = 'flow-node ' + status;
+      node.title = '这一步对应一段执行记录';
+      const icon = document.createElement('span'); icon.className = 'node-icon'; icon.textContent = icons[id];
+      const text = document.createElement('span'); text.className = 'node-text';
+      const b = document.createElement('b'); b.textContent = label;
+      const s = document.createElement('span'); s.textContent = sub;
+      text.appendChild(b); text.appendChild(s);
+      const st = document.createElement('span'); st.className = 'node-state'; st.textContent = status === 'done' ? '完成' : status === 'active' ? '进行中' : '等待';
+      node.appendChild(icon); node.appendChild(text); node.appendChild(st);
+      node.addEventListener('click', openAudit);
+      flow.appendChild(node);
+      if (i < steps.length - 1) {
+        const c = document.createElement('div'); c.className = 'flow-connector ' + (status === 'done' ? 'done' : '');
+        flow.appendChild(c);
+      }
+    });
+  }
+
+  /* ---------- actions ---------- */
+  async function send() {
+    const input = $('#input'); const text = input.value.trim(); if (!text) return;
+    input.value = '';
+    try {
+      const out = await json('/api/say', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({text})});
+      if (out && out.ok === false) { addSystem('发送失败：' + (out.reason || '未知')); }
+    } catch (e) { addSystem('发送失败：' + e.message); }
+  }
+  async function stop() {
+    try { await json('/api/cancel', {method:'POST', headers:{'content-type':'application/json'}, body:'{}'}); }
+    catch (e) { toast('停止失败：' + e.message); }
+  }
+
+  /* ---------- boot ---------- */
+  $('#send').onclick = send;
+  $('#stopBtn').onclick = stop;
+  $('#reviewBtn').onclick = () => { if (state.changes) openReview(); else { refreshRun().then(openReview); } };
+  $('#auditBtn').onclick = openAudit;
+  $('#navRecord').onclick = openAudit;
+  $('#closeModal').onclick = closeModal;
+  $('#overlay').onclick = (e) => { if (e.target === $('#overlay')) closeModal(); };
+  $('#input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#overlay').hidden) closeModal(); });
+  setBusy(false);
+  loadMeta().then(() => { connect(); refreshRun(); });
+})();

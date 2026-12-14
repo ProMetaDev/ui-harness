@@ -20,6 +20,9 @@ const CHAT_HTML: &str = include_str!("../assets/chat.html");
 const ADMIN_HTML: &str = include_str!("../assets/admin.html");
 const BG_DARK: &[u8] = include_bytes!("../assets/bg-dark.jpg");
 const BG_LIGHT: &[u8] = include_bytes!("../assets/bg-light.jpg");
+const APP_HTML: &str = include_str!("../assets/web/app.html");
+const APP_CSS: &str = include_str!("../assets/web/app.css");
+const APP_JS: &str = include_str!("../assets/web/app.js");
 
 /// 请求体上限：本地页面只会发一小段 JSON。
 /// 不设限时 `Content-Length: 9999999999` 会直接按声明值分配内存，本机任意程序
@@ -2238,6 +2241,9 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
     match (method.as_str(), path.as_str()) {
         ("GET", "/") => html(&mut stream, CHAT_HTML),
         ("GET", "/admin") => html(&mut stream, ADMIN_HTML),
+        ("GET", "/app") => html(&mut stream, APP_HTML),
+        ("GET", "/app.css") => image(&mut stream, APP_CSS.as_bytes(), "text/css; charset=utf-8"),
+        ("GET", "/app.js") => image(&mut stream, APP_JS.as_bytes(), "text/javascript; charset=utf-8"),
         // 背景板：GPT 生成后压成 JPEG，80KB 左右；随二进制走，不依赖外部 CDN。
         ("GET", "/bg/dark.jpg") => image(&mut stream, BG_DARK, "image/jpeg"),
         ("GET", "/bg/light.jpg") => image(&mut stream, BG_LIGHT, "image/jpeg"),
