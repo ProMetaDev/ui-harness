@@ -44,11 +44,11 @@
           <div class="head-actions"><button class="btn ghost" id="stopBtn" disabled>停止</button><button class="btn primary" id="reviewBtn" disabled>审阅修改</button></div>
         </div>
         <div class="param-bar" aria-label="任务参数">
-          <label class="param">模型 <select id="modelSel"><option>当前模型</option></select></label>
-          <label class="param">权限 <select id="permSel"><option>标准</option><option>只读</option><option>严格</option></select></label>
-          <label class="param">最大步数 <input id="maxSteps" type="number" value="20" min="1" max="100"></label>
-          <label class="param"><input id="autoVerify" type="checkbox" class="check" checked> 自动验证</label>
-          <span class="param-hint">参数只影响下一次运行</span>
+          <label class="param" title="由启动参数决定">模型 <select id="modelSel" disabled><option>当前模型</option></select></label>
+          <label class="param" title="下一轮生效">权限 <select id="permSel"><option value="standard">标准</option><option value="strict">严格</option><option value="quiet">安静</option></select></label>
+          <label class="param" title="由启动参数决定">最大步数 <input id="maxSteps" type="number" value="20" min="1" max="100" disabled></label>
+          <label class="param" title="由启动参数决定"><input id="autoVerify" type="checkbox" class="check" checked disabled> 自动验证</label>
+          <span class="param-hint">权限下一轮生效；其余由启动参数决定</span>
         </div>
       </div>
       <div class="chat" id="chat"><div class="chat-inner" id="messages"><div class="msg"><div class="body"><p style="color:var(--muted)">正在连接…</p></div></div></div></div>

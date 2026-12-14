@@ -431,6 +431,17 @@
   }
 
   /* ---------- boot ---------- */
+  const permSel = $('#permSel');
+  if (permSel) {
+    permSel.addEventListener('change', async () => {
+      try {
+        await json('/api/mode', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({mode: permSel.value})});
+        toast('权限模式已设置为「' + permSel.options[permSel.selectedIndex].text + '」，下一轮生效');
+      } catch (e) {
+        toast('模式切换失败：' + e.message);
+      }
+    });
+  }
   $('#send').onclick = send;
   $('#stopBtn').onclick = stop;
   $('#reviewBtn').onclick = () => { if (state.changes) openReview(); else { refreshRun().then(openReview); } };
