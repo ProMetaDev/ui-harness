@@ -264,40 +264,84 @@
     if (!state.checkpoint || !diff) { toast('还没有可审阅的修改'); return; }
     const changes = diff.changes || [];
     const body = $('#modalBody'); body.textContent = '';
-    const list = document.createElement('div');
-    const accepted = [];
     if (!changes.length) {
       openModal('审阅修改', '工作区与 checkpoint 一致', '没有需要处理的修改。');
       return;
     }
+    function lineEl(line) {
+      const s = document.createElement('span');
+      s.className = line.startsWith('+') ? 'a' : line.startsWith('-') ? 'd' : '';
+      s.textContent = line;
+      return s;
+    }
     changes.forEach((c) => {
-      const row = document.createElement('div'); row.className = 'file-row';
-      const ico = document.createElement('span'); ico.textContent = '▤';
+      const card = document.createElement('div'); card.className = 'review-file';
+      const head = document.createElement('div'); head.className = 'review-file-head';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; cb.className = 'file-check';
       const path = document.createElement('span'); path.className = 'path'; path.textContent = c.path;
       const [a, d] = countPatch(c.patch);
       const add = document.createElement('span'); add.className = 'add'; add.textContent = '+' + a;
       const del = document.createElement('span'); del.className = 'del'; del.textContent = '−' + d;
-      row.appendChild(ico); row.appendChild(path); row.appendChild(add); row.appendChild(del);
-      list.appendChild(row);
-      if (c.hunks && c.hunks.length) c.hunks.forEach((h) => accepted.push(h.id));
-      else accepted.push(c.path);
+      head.appendChild(cb); head.appendChild(path); head.appendChild(add); head.appendChild(del);
+      card.appendChild(head);
+      const hunkBoxes = [];
+      const hunks = c.hunks || [];
+      if (hunks.length) {
+        hunks.forEach((h) => {
+          const wrap = document.createElement('div'); wrap.className = 'review-hunk';
+          const label = document.createElement('label');
+          const hb = document.createElement('input'); hb.type = 'checkbox'; hb.checked = true; hb.dataset.hunk = h.id;
+          hunkBoxes.push(hb);
+          const tag = document.createElement('span'); tag.textContent = ' ' + h.id;
+          label.appendChild(hb); label.appendChild(tag);
+          const pre = document.createElement('pre'); pre.className = 'hunk-lines';
+          (h.lines || []).forEach((line) => pre.appendChild(lineEl(line)));
+          wrap.appendChild(label); wrap.appendChild(pre); card.appendChild(wrap);
+        });
+      } else {
+        const pre = document.createElement('pre'); pre.className = 'hunk-lines'; pre.textContent = c.patch || '';
+        card.appendChild(pre);
+        cb.dataset.file = c.path;
+      }
+      cb.addEventListener('change', () => { hunkBoxes.forEach((h) => { h.checked = cb.checked; }); updateHint(); });
+      card.querySelectorAll('input[data-hunk]').forEach((h) => h.addEventListener('change', () => {
+        cb.checked = hunkBoxes.every((x) => x.checked);
+        updateHint();
+      }));
+      body.appendChild(card);
     });
-    body.appendChild(list);
-    const pre = document.createElement('pre'); pre.style.marginTop = '12px'; pre.style.maxHeight = '300px'; pre.style.overflow = 'auto';
-    pre.textContent = changes.map((c) => c.patch || '').join('\n').slice(0, 20000);
-    body.appendChild(pre);
+    function selected() {
+      const out = [];
+      body.querySelectorAll('input[data-hunk]:checked').forEach((h) => out.push(h.dataset.hunk));
+      body.querySelectorAll('input[data-file]:checked').forEach((f) => out.push(f.dataset.file));
+      return out;
+    }
+    function updateHint() {
+      const n = selected().length;
+      const hint = $('#reviewHint');
+      if (hint) hint.textContent = n ? n + ' 项将被接受；其余会回退到 checkpoint。' : '没有任何项被接受；提交会撤销全部修改。';
+      const btn = $('#mAccept');
+      if (btn) btn.disabled = !n;
+    }
     $('#modalTitle').textContent = '审阅修改';
-    $('#modalSub').textContent = changes.length + ' 个文件 · 接受后会写入正式工作区';
-    $('#modalFoot').innerHTML = '<span class="hint">未选中的 hunk 会回退到 checkpoint。</span>' +
-      '<button class="btn" id="mAccept">接受全部</button>';
-    $('#overlay').hidden = false;
-    $('#closeModal').focus();
-    const btn = $('#mAccept');
-    if (btn) btn.onclick = async () => {
+    $('#modalSub').textContent = changes.length + ' 个文件 · 逐项决定是否保留';
+    $('#modalFoot').innerHTML = '<span class="hint" id="reviewHint"></span>' +
+      '<button class="btn" id="mReject">撤销全部</button>' +
+      '<button class="btn primary" id="mAccept">接受所选</button>';
+    const overlay = $('#overlay'); overlay.hidden = false; $('#closeModal').focus();
+    updateHint();
+    const acceptBtn = $('#mAccept'), rejectBtn = $('#mReject');
+    if (acceptBtn) acceptBtn.onclick = async () => {
       try {
-        await json('/api/review', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({checkpoint: state.checkpoint, accepted, confirm: true})});
-        closeModal(); toast('已应用修改'); refreshRun();
+        await json('/api/review', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({checkpoint: state.checkpoint, accepted: selected(), confirm: true})});
+        closeModal(); toast('已应用所选修改'); refreshRun();
       } catch (e) { toast('应用失败：' + e.message); }
+    };
+    if (rejectBtn) rejectBtn.onclick = async () => {
+      try {
+        await json('/api/review', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({checkpoint: state.checkpoint, accepted: [], confirm: true})});
+        closeModal(); toast('已撤销本轮修改'); refreshRun();
+      } catch (e) { toast('撤销失败：' + e.message); }
     };
   }
   function openAudit() {
