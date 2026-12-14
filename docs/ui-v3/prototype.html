@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI Harness · 任务页原型</title>
+<style>
+  :root {
+    --bg: #f4f6f4; --panel: #ffffff; --ink: #17201b; --muted: #66716a;
+    --faint: #9aa39d; --line: #e1e7e2; --line-strong: #cfd8d1;
+    --accent: #1f6f4a; --accent-ink: #18573a; --accent-soft: #e8f2ec;
+    --amber: #9a6100; --amber-soft: #fff4e2;
+    --blue: #2d5f9a; --blue-soft: #edf4fb;
+    --red: #9b3a34; --red-soft: #fbeeee;
+    --shadow: 0 8px 28px rgba(23, 32, 27, .06);
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.55 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; }
+  .app { min-height: 100dvh; display: flex; flex-direction: column; }
+
+  /* top bar */
+  .topbar {
+    height: 56px; flex: 0 0 56px; display: flex; align-items: center; gap: 18px;
+    padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 30;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; letter-spacing: -.01em; }
+  .brand-mark {
+    width: 26px; height: 26px; border-radius: 7px; background: var(--ink); color: #fff;
+    display: grid; place-items: center; font: 700 11px/1 ui-monospace, monospace;
+  }
+  .brand small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+  .topnav { display: flex; align-items: center; gap: 2px; margin-left: 8px; }
+  .topnav button {
+    border: 0; background: transparent; color: var(--muted); padding: 7px 10px;
+    border-radius: 7px; cursor: pointer;
+  }
+  .topnav button:hover { color: var(--ink); background: #f3f6f3; }
+  .topnav button.active { color: var(--ink); background: #eef3ef; font-weight: 600; }
+  .project {
+    display: flex; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 8px;
+    border: 1px solid var(--line); color: var(--ink); background: #fff; font-size: 12px;
+  }
+  .project:hover { border-color: var(--line-strong); }
+  .project .repo { font-weight: 600; }
+  .project .branch { color: var(--muted); }
+  .spacer { flex: 1; }
+  .icon-btn {
+    width: 34px; height: 34px; border: 1px solid transparent; background: transparent;
+    border-radius: 8px; color: var(--muted); cursor: pointer; display: grid; place-items: center;
+  }
+  .icon-btn:hover { background: #f3f6f3; color: var(--ink); }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft);
+    color: var(--accent-ink); display: grid; place-items: center; font-size: 11px; font-weight: 700;
+    border: 1px solid #cfe3d6;
+  }
+
+  /* shell */
+  .shell { flex: 1; min-height: 0; display: grid; grid-template-columns: 252px minmax(0, 1fr) 274px; }
+  .sidebar { background: #fbfcfb; border-right: 1px solid var(--line); padding: 18px 12px; min-height: 0; overflow: auto; }
+  .side-label { color: var(--faint); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; padding: 0 8px; margin: 0 0 8px; }
+  .side-label + .side-label { margin-top: 22px; }
+  .task-item {
+    display: flex; gap: 9px; align-items: flex-start; padding: 9px 9px; border-radius: 9px;
+    cursor: pointer; color: var(--ink); margin-bottom: 2px;
+  }
+  .task-item:hover { background: #f1f5f1; }
+  .task-item.active { background: #eaf2ec; }
+  .task-item .dot { margin-top: 4px; }
+  .task-item b { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+  .task-item small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .task-item .task-time { color: var(--faint); font-size: 10.5px; margin-left: auto; white-space: nowrap; }
+  .side-empty { color: var(--faint); font-size: 12px; padding: 4px 8px; }
+
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: 0 0 auto; }
+  .dot.running { background: var(--accent); box-shadow: 0 0 0 3px rgba(31,111,74,.12); animation: breathe 1.8s ease-in-out infinite; }
+  .dot.done { background: #6b8371; }
+  .dot.amber { background: var(--amber); box-shadow: 0 0 0 3px rgba(154,97,0,.10); }
+  .dot.red { background: var(--red); }
+  @keyframes breathe { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+
+  .content { min-width: 0; padding: 28px 30px 50px; overflow: auto; }
+  .content-inner { max-width: 860px; margin: 0 auto; }
+  .eyebrow { color: var(--muted); font-size: 12px; margin-bottom: 7px; }
+  .eyebrow b { color: var(--ink); font-weight: 600; }
+  .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+  h1 { margin: 0; font-size: 24px; line-height: 1.3; letter-spacing: -.02em; font-weight: 700; }
+  .subline { color: var(--muted); font-size: 13px; margin-top: 7px; }
+  .head-actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; flex: 0 0 auto; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); padding: 8px 12px; border-radius: 8px;
+    font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--line-strong); background: #fafcfa; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--accent-ink); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn.ghost:hover { background: #eef3ef; color: var(--ink); }
+  .btn.danger { color: var(--red); }
+  .btn:disabled { opacity: .55; cursor: default; }
+
+  /* run summary */
+  .run-panel {
+    margin-top: 20px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+  }
+  .run-head { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+  .run-status { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; }
+  .run-status .elapsed { color: var(--muted); font-weight: 400; }
+  .run-meta { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .run-progress { height: 3px; background: #edf1ed; }
+  .run-progress > i { display: block; width: 58%; height: 100%; background: linear-gradient(90deg, #2f7d55, #6ba583); transition: width .3s; }
+  .run-body { padding: 6px 18px 16px; }
+
+  /* timeline */
+  .timeline { margin: 8px 0 4px; }
+  .stage { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 10px 0; }
+  .stage::before { content: ""; position: absolute; left: 12px; top: 30px; bottom: -8px; width: 1px; background: var(--line); }
+  .stage:last-child::before { display: none; }
+  .stage-icon {
+    width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center;
+    background: #fff; border: 1px solid var(--line); color: var(--faint); position: relative; z-index: 1;
+  }
+  .stage.done .stage-icon { background: var(--accent-soft); border-color: #c9e0d0; color: var(--accent); }
+  .stage.active .stage-icon { background: #fff; border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px rgba(31,111,74,.08); }
+  .stage.active::before { background: linear-gradient(#bcd7c4, var(--line)); }
+  .stage-title { display: flex; align-items: baseline; gap: 8px; min-height: 25px; }
+  .stage-title b { font-size: 13px; font-weight: 600; }
+  .stage-title span { color: var(--muted); font-size: 12px; }
+  .stage.pending .stage-title b, .stage.pending .stage-title span { color: var(--faint); }
+  .stage.active .stage-title b { color: var(--accent-ink); }
+  .stage-line { margin-top: 3px; color: var(--muted); font-size: 12px; }
+  .stage-card {
+    margin-top: 9px; border: 1px solid var(--line); border-radius: 9px; background: #fbfdfb;
+    padding: 10px 12px; display: flex; align-items: center; gap: 9px;
+  }
+  .stage-card .file { font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ink); }
+  .stage-card .activity { color: var(--muted); font-size: 12px; }
+  .pulse-line { height: 2px; flex: 1; background: linear-gradient(90deg, #cfe4d5, #eef4ef, #cfe4d5); background-size: 200% 100%; animation: shimmer 1.5s linear infinite; border-radius: 2px; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+
+  /* changes */
+  .change-panel { margin-top: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .panel-head { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+  .panel-head b { font-size: 13px; }
+  .panel-head .count { color: var(--muted); font-size: 12px; }
+  .panel-head .right { margin-left: auto; }
+  .file-row { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-bottom: 1px solid #f0f3f0; }
+  .file-row:last-of-type { border-bottom: 0; }
+  .file-row .fileicon { color: var(--muted); display: grid; place-items: center; }
+  .file-row .path { font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .stat-add { color: #217a4c; font: 11.5px ui-monospace, monospace; }
+  .stat-del { color: #a34b45; font: 11.5px ui-monospace, monospace; }
+  .reviewed { color: var(--muted); font-size: 11px; margin-left: 4px; }
+  .panel-foot { display: flex; align-items: center; gap: 8px; padding: 13px 16px; border-top: 1px solid var(--line); background: #fcfdfc; }
+  .panel-foot .hint { color: var(--muted); font-size: 12px; margin-right: auto; }
+
+  .trust {
+    display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 9px 12px;
+    border: 1px solid #d8e7dc; border-radius: 9px; background: #f3f9f5; color: var(--accent-ink);
+    font-size: 12px;
+  }
+  .trust .ok { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+  .trust .record-link { margin-left: auto; color: var(--accent); text-decoration: none; border: 0; background: transparent; cursor: pointer; padding: 2px 4px; }
+  .trust .record-link:hover { text-decoration: underline; }
+
+  /* inspector */
+  .inspector { background: var(--panel); border-left: 1px solid var(--line); padding: 18px 16px; min-height: 0; overflow: auto; }
+  .inspector-head { display: flex; align-items: center; justify-content: space-between; }
+  .inspector-head b { font-size: 13px; }
+  .inspector-head button { border: 0; background: transparent; color: var(--faint); cursor: pointer; font-size: 18px; line-height: 1; }
+  .inspector .section { margin-top: 20px; }
+  .inspector .section-title { color: var(--faint); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 7px; }
+  .current-step { border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; background: #fbfdfb; }
+  .current-step .big { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+  .current-step p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid #f0f3f0; font-size: 12px; }
+  .kv:last-child { border-bottom: 0; }
+  .kv span { color: var(--muted); }
+  .kv b { font-weight: 600; }
+  .kv .good { color: var(--accent-ink); }
+  .inspector-note { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+
+  /* toast */
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(16px);
+    background: #1d2821; color: #fff; padding: 10px 14px; border-radius: 9px; font-size: 12.5px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.18); opacity: 0; pointer-events: none; transition: .2s; z-index: 80;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+
+  /* modal */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(16, 24, 19, .35); backdrop-filter: blur(3px);
+    display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 70;
+  }
+  .overlay[hidden] { display: none; }
+  .modal {
+    width: min(780px, 100%); max-height: min(760px, 90vh); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 70px rgba(15,24,18,.22);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid var(--line); }
+  .modal-head h2 { margin: 0 0 4px; font-size: 17px; letter-spacing: -.01em; }
+  .modal-head p { margin: 0; color: var(--muted); font-size: 12px; }
+  .modal-head .close { margin-left: auto; border: 0; background: #f2f5f2; border-radius: 8px; width: 30px; height: 30px; cursor: pointer; color: var(--muted); }
+  .tabs { display: flex; gap: 4px; padding: 10px 20px 0; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; background: transparent; color: var(--muted); padding: 9px 10px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; font-size: 12px; }
+  .tabs button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  .modal-body { overflow: auto; padding: 18px 20px; }
+  .modal-foot { display: flex; gap: 8px; align-items: center; padding: 13px 20px; border-top: 1px solid var(--line); background: #fcfdfc; }
+  .modal-foot .hint { color: var(--muted); font-size: 12px; margin-right: auto; }
+  .file-summary { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f0f3f0; }
+  .file-summary:last-child { border-bottom: 0; }
+  .file-summary .path { font: 12px ui-monospace, monospace; flex: 1; }
+  .diff {
+    border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-top: 10px;
+    font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  .diff .filebar { display: flex; gap: 8px; padding: 8px 10px; background: #f7f9f7; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .diff pre { margin: 0; padding: 12px; overflow: auto; background: #fff; }
+  .diff .add { color: #1e6b43; background: #f1faf4; display: block; }
+  .diff .del { color: #9b3a34; background: #fdf2f2; display: block; }
+  .audit-path { color: var(--muted); font-size: 12px; }
+  .audit-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #f0f3f0; }
+  .audit-row .t { color: var(--faint); font: 11px ui-monospace, monospace; white-space: nowrap; padding-top: 2px; }
+  .audit-row .what { font-size: 12.5px; }
+  .audit-row .what span { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .export { margin-top: 18px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; display: flex; align-items: center; gap: 10px; background: #fbfdfb; }
+  .export .label { font-size: 12px; color: var(--muted); margin-right: auto; }
+
+  /* responsive */
+  @media (max-width: 1120px) {
+    .shell { grid-template-columns: 220px minmax(0, 1fr); }
+    .inspector { display: none; }
+  }
+  @media (max-width: 820px) {
+    .sidebar { display: none; }
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .content { padding: 20px 16px 40px; }
+    .page-head { flex-direction: column; gap: 12px; }
+    .head-actions { padding-top: 0; }
+    .topbar { padding: 0 12px; gap: 10px; }
+    .topnav { display: none; }
+    .project .branch { display: none; }
+    .run-meta { display: none; }
+  }
+  @media (max-width: 560px) {
+    h1 { font-size: 20px; }
+    .brand small { display: none; }
+    .modal { border-radius: 12px; }
+    .overlay { padding: 10px; }
+    .modal-head { padding: 14px 16px 11px; }
+    .modal-body { padding: 14px 16px; }
+    .modal-foot { padding: 11px 16px; flex-wrap: wrap; }
+    .modal-foot .hint { flex: 1 0 100%; margin-bottom: 2px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">UI</span>Harness<small>for developers</small></div>
+    <nav class="topnav" aria-label="主导航">
+      <button class="active">任务</button>
+      <button id="navRecord">记录</button>
+    </nav>
+    <button class="project" aria-label="切换项目"><span class="dot done"></span><span class="repo">axios</span><span class="branch">/ main</span><span style="color:var(--faint)">⌄</span></button>
+    <span class="spacer"></span>
+    <button class="icon-btn" aria-label="帮助">?</button>
+    <div class="avatar">PM</div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="任务列表">
+      <div class="side-label">当前工作区</div>
+      <div class="task-item active">
+        <span class="dot running" id="sideDot"></span>
+        <div><b>补全 README 安装步骤</b><small id="sideSub">正在修改 README.md</small></div>
+        <span class="task-time">1m</span>
+      </div>
+      <div class="task-item">
+        <span class="dot done"></span>
+        <div><b>修复 URL 拼接边界</b><small>已完成 · 2 个文件</small></div>
+        <span class="task-time">昨天</span>
+      </div>
+      <div class="task-item">
+        <span class="dot done"></span>
+        <div><b>检查测试失败原因</b><small>只读任务</small></div>
+        <span class="task-time">12-12</span>
+      </div>
+      <div class="side-label">最近记录</div>
+      <div class="side-empty">每次任务都会留下可验证的执行记录。</div>
+    </aside>
+
+    <main class="content">
+      <div class="content-inner">
+        <div class="eyebrow"><b>axios</b> / main · 本地工作区</div>
+        <div class="page-head">
+          <div>
+            <h1>补全 README 安装步骤</h1>
+            <div class="subline" id="subline">Agent 正在工作，完成后需要你审阅 2 个文件。</div>
+          </div>
+          <div class="head-actions">
+            <button class="btn ghost" id="stopBtn">停止</button>
+            <button class="btn primary" id="reviewBtn">审阅修改</button>
+          </div>
+        </div>
+
+        <section class="run-panel" aria-label="任务进度">
+          <div class="run-head">
+            <div class="run-status"><span class="dot running" id="runDot"></span><span id="runText">正在修改</span><span class="elapsed" id="elapsed">1m 42s</span></div>
+            <div class="run-meta" id="runMeta">2 个文件 · +24 −3</div>
+          </div>
+          <div class="run-progress"><i id="progressBar"></i></div>
+          <div class="run-body">
+            <div class="timeline">
+              <div class="stage done" data-stage="understand">
+                <div class="stage-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg></div>
+                <div><div class="stage-title"><b>理解仓库</b><span>读取了 6 个相关文件</span></div><div class="stage-line">查看了 README、docs 和安装脚本。</div></div>
+              </div>
+              <div class="stage done" data-stage="plan">
+                <div class="stage-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg></div>
+                <div><div class="stage-title"><b>计划</b><span>准备修改 2 个文件</span></div><div class="stage-line">补全 Linux / Windows 安装步骤，并保持现有章节结构。</div></div>
+              </div>
+              <div class="stage active" data-stage="edit">
+                <div class="stage-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
+                <div>
+                  <div class="stage-title"><b>编辑</b><span>正在更新文件</span></div>
+                  <div class="stage-card"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="file">README.md</span><span class="activity">正在写入安装步骤</span><span class="pulse-line"></span></div>
+                </div>
+              </div>
+              <div class="stage pending" data-stage="verify">
+                <div class="stage-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></div>
+                <div><div class="stage-title"><b>验证</b><span>编辑完成后运行检查</span></div><div class="stage-line">将运行文档检查和示例命令。</div></div>
+              </div>
+              <div class="stage pending" data-stage="review">
+                <div class="stage-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg></div>
+                <div><div class="stage-title"><b>审阅</b><span>等待你确认修改</span></div><div class="stage-line">你可以逐文件查看，再决定接受或撤销。</div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="change-panel" aria-label="本次修改">
+          <div class="panel-head"><b>本次修改</b><span class="count" id="changeCount">2 个文件待审阅</span><button class="btn ghost right" id="diffBtn">查看详细修改</button></div>
+          <div id="fileRows">
+            <div class="file-row"><span class="fileicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg></span><span class="path">README.md</span><span class="stat-add">+18</span><span class="stat-del">−2</span><span class="reviewed" id="reviewState1">待审阅</span></div>
+            <div class="file-row"><span class="fileicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg></span><span class="path">docs/quickstart.md</span><span class="stat-add">+6</span><span class="stat-del">−1</span><span class="reviewed" id="reviewState2">待审阅</span></div>
+          </div>
+          <div class="panel-foot" id="changeActions">
+            <span class="hint">接受后才会写入正式工作区。</span>
+            <button class="btn ghost" id="undoBtn">全部撤销</button>
+            <button class="btn primary" id="acceptBtn">接受修改</button>
+          </div>
+        </section>
+
+        <div class="trust">
+          <span class="ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>执行记录已验证</span>
+          <span>42 个事件</span>
+          <button class="record-link" id="auditBtn">查看记录 →</button>
+        </div>
+      </div>
+    </main>
+
+    <aside class="inspector" aria-label="本次执行摘要">
+      <div class="inspector-head"><b>本次执行</b><button aria-label="关闭">×</button></div>
+      <div class="section">
+        <div class="section-title">当前步骤</div>
+        <div class="current-step"><div class="big" id="currentStep">编辑</div><p id="currentStepDesc">正在更新 README.md</p></div>
+      </div>
+      <div class="section">
+        <div class="section-title">进度</div>
+        <div class="kv"><span>已修改</span><b id="modifiedKv">1 / 2 文件</b></div>
+        <div class="kv"><span>验证</span><b id="verifyKv">尚未运行</b></div>
+        <div class="kv"><span>执行记录</span><b class="good">已验证</b></div>
+      </div>
+      <div class="inspector-note">需要证据时再打开「查看记录」；平时只需要看任务、修改和下一步。</div>
+    </aside>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <div><h2 id="modalTitle">审阅修改</h2><p id="modalSub">2 个文件 · +24 −3 · 来自本次任务</p></div>
+      <button class="close" id="closeModal" aria-label="关闭">×</button>
+    </div>
+    <div class="tabs">
+      <button class="active" data-tab="summary">修改摘要</button>
+      <button data-tab="diff">原始 diff</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot">
+      <span class="hint">接受后才会写入正式工作区；可以逐文件撤销。</span>
+      <button class="btn ghost" id="modalUndo">撤销全部</button>
+      <button class="btn primary" id="modalAccept">接受修改</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const state = { phase: 'running', accepted: false };
+  let toastTimer;
+
+  function toast(text) {
+    const t = $('#toast');
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  function openModal(tab) {
+    $('#overlay').hidden = false;
+    setTab(tab || 'summary');
+    $('#closeModal').focus();
+  }
+  function closeModal() { $('#overlay').hidden = true; }
+
+  function summaryHtml() {
+    return `
+      <div class="file-summary"><span class="fileicon">▤</span><span class="path">README.md</span><span class="stat-add">+18</span><span class="stat-del">−2</span><span class="reviewed">安装步骤</span></div>
+      <div class="file-summary"><span class="fileicon">▤</span><span class="path">docs/quickstart.md</span><span class="stat-add">+6</span><span class="stat-del">−1</span><span class="reviewed">快速开始</span></div>
+      <div class="audit-path" style="margin-top:14px">改动集中在安装说明，不涉及代码逻辑。接受后可以随时从执行记录撤销。</div>`;
+  }
+  function diffHtml() {
+    return `
+      <div class="diff">
+        <div class="filebar"><b>README.md</b><span>+18 −2</span></div>
+        <pre><span class="del">- ## Install</span><span class="del">- npm install</span><span class="add">+ ## Install</span><span class="add">+ 1. Download the release package</span><span class="add">+ 2. Verify SHA-256</span><span class="add">+ 3. Run ui doctor</span><span class="add">+ 4. Run ui --help</span></pre>
+      </div>
+      <div class="diff">
+        <div class="filebar"><b>docs/quickstart.md</b><span>+6 −1</span></div>
+        <pre><span class="del">- 运行 ui</span><span class="add">+ 先运行 ui doctor 检查环境</span><span class="add">+ 再用 ui run 开始第一个任务</span></pre>
+      </div>`;
+  }
+  function setTab(tab) {
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    $('#modalBody').innerHTML = tab === 'diff' ? diffHtml() : summaryHtml();
+  }
+  window.setTab = setTab;
+
+  function renderPhase() {
+    const running = state.phase === 'running';
+    const stopped = state.phase === 'stopped';
+    const accepted = state.phase === 'accepted';
+    $('#runText').textContent = accepted ? '已完成' : stopped ? '已停止' : '正在修改';
+    $('#runDot').className = 'dot ' + (accepted ? 'done' : stopped ? 'red' : 'running');
+    $('#sideDot').className = 'dot ' + (accepted ? 'done' : stopped ? 'red' : 'running');
+    $('#runText').style.color = stopped ? 'var(--red)' : '';
+    $('#subline').textContent = accepted ? '修改已应用。执行记录已保留，可随时查看。' : stopped ? '任务已停止，未应用的修改不会写入工作区。' : 'Agent 正在工作，完成后需要你审阅 2 个文件。';
+    $('#reviewBtn').disabled = stopped;
+    $('#reviewBtn').textContent = accepted ? '查看修改' : '审阅修改';
+    $('#stopBtn').disabled = accepted || stopped;
+    $('#acceptBtn').disabled = accepted || stopped;
+    $('#undoBtn').disabled = accepted || stopped;
+    $('#changeCount').textContent = accepted ? '已应用 2 个文件' : stopped ? '未应用' : '2 个文件待审阅';
+    $('#reviewState1').textContent = accepted ? '已接受' : stopped ? '未应用' : '待审阅';
+    $('#reviewState2').textContent = accepted ? '已接受' : stopped ? '未应用' : '待审阅';
+    $('#changeActions').style.display = accepted ? 'none' : '';
+    $('#currentStep').textContent = accepted ? '完成' : stopped ? '已停止' : '编辑';
+    $('#currentStepDesc').textContent = accepted ? '修改已写入工作区' : stopped ? '用户停止了任务' : '正在更新 README.md';
+    $('#verifyKv').textContent = accepted ? '文档检查通过' : stopped ? '未运行' : '尚未运行';
+    if (accepted) {
+      document.querySelectorAll('.stage').forEach(s => { s.classList.remove('active', 'pending'); s.classList.add('done'); });
+      $('#progressBar').style.width = '100%';
+      $('#runMeta').textContent = '2 个文件 · +24 −3 · 已应用';
+      $('#changeCount').textContent = '已应用 2 个文件';
+    }
+  }
+
+  function accept() {
+    if (state.phase === 'accepted') return;
+    state.phase = 'accepted';
+    renderPhase();
+    closeModal();
+    toast('已应用 2 个文件');
+  }
+  function stop() {
+    if (state.phase !== 'running') return;
+    state.phase = 'stopped';
+    renderPhase();
+    toast('任务已停止，未应用的修改不会写入');
+  }
+  function undo() {
+    if (state.phase !== 'running') return;
+    state.phase = 'stopped';
+    renderPhase();
+    closeModal();
+    toast('已撤销本轮修改');
+  }
+
+  $('#reviewBtn').addEventListener('click', () => openModal('summary'));
+  $('#diffBtn').addEventListener('click', () => openModal('diff'));
+  $('#auditBtn').addEventListener('click', () => openAudit());
+  $('#navRecord').addEventListener('click', () => openAudit());
+  $('#stopBtn').addEventListener('click', stop);
+  $('#acceptBtn').addEventListener('click', accept);
+  $('#modalAccept').addEventListener('click', accept);
+  $('#modalUndo').addEventListener('click', undo);
+  $('#undoBtn').addEventListener('click', undo);
+  $('#closeModal').addEventListener('click', closeModal);
+  $('#overlay').addEventListener('click', (e) => { if (e.target === $('#overlay')) closeModal(); });
+  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#overlay').hidden) closeModal(); });
+
+  function openAudit() {
+    $('#modalTitle').textContent = '执行记录';
+    $('#modalSub').textContent = '42 个事件 · journal 哈希链完整 · 可导出';
+    document.querySelectorAll('.tabs').forEach(t => t.style.display = 'none');
+    $('#modalBody').innerHTML = `
+      <div class="export"><span class="label">这份记录可以独立保存、离线转发和重新校验。</span><button class="btn" id="exportBtn">导出记录</button></div>
+      <div class="audit-row"><span class="t">14:32:08</span><div class="what">开始任务<span>workspace axios · model deepseek</span></div></div>
+      <div class="audit-row"><span class="t">14:32:10</span><div class="what">读取 6 个文件<span>README.md · docs/quickstart.md · package.json</span></div></div>
+      <div class="audit-row"><span class="t">14:32:18</span><div class="what">生成修改计划<span>2 个文件 · 不改代码逻辑</span></div></div>
+      <div class="audit-row"><span class="t">14:32:31</span><div class="what">更新 README.md<span>+18 −2</span></div></div>
+      <div class="audit-row"><span class="t">14:32:44</span><div class="what">更新 docs/quickstart.md<span>+6 −1</span></div></div>
+      <div class="audit-row"><span class="t">14:33:02</span><div class="what">校验执行记录<span>哈希链完整 · 没有未完成步骤</span></div></div>`;
+    $('#modalAccept').style.display = 'none';
+    $('#modalUndo').style.display = 'none';
+    $('#overlay').hidden = false;
+    const eb = $('#exportBtn');
+    if (eb) eb.addEventListener('click', () => toast('原型模式：真实版本会下载 audit bundle'));
+  }
+
+  // Reset modal chrome when reopening review.
+  const origOpen = openModal;
+  openModal = function (tab) {
+    $('#modalTitle').textContent = '审阅修改';
+    $('#modalSub').textContent = '2 个文件 · +24 −3 · 来自本次任务';
+    document.querySelectorAll('.tabs').forEach(t => t.style.display = '');
+    $('#modalAccept').style.display = '';
+    $('#modalUndo').style.display = '';
+    origOpen(tab);
+  };
+  renderPhase();
+})();
+</script>
+</body>
+</html>

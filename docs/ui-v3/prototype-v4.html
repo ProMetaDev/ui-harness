@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI Harness · V4 工作台原型</title>
+<style>
+  :root {
+    --bg:#f3f5f3; --panel:#fff; --panel-soft:#fbfcfb; --ink:#17201b; --muted:#66716a;
+    --faint:#98a29c; --line:#e1e7e2; --line-strong:#ccd6cf;
+    --accent:#1f6f4a; --accent-ink:#18573a; --accent-soft:#e8f2ec;
+    --amber:#9a6100; --amber-soft:#fff4e2; --blue:#2d5f9a; --blue-soft:#edf4fb;
+    --red:#9b3a34; --red-soft:#fbeeee;
+    --shadow:0 8px 28px rgba(23,32,27,.06); --radius:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,input,select{font:inherit}
+  .app{height:100dvh;display:flex;flex-direction:column;min-height:0}
+
+  /* top bar */
+  .topbar{
+    height:54px;flex:0 0 54px;display:flex;align-items:center;gap:16px;padding:0 18px;
+    background:var(--panel);border-bottom:1px solid var(--line);z-index:20;
+  }
+  .brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+  .brand-mark{width:26px;height:26px;border-radius:7px;background:var(--ink);color:#fff;display:grid;place-items:center;font:700 11px/1 ui-monospace,monospace}
+  .brand small{color:var(--muted);font-weight:500;margin-left:3px}
+  .topnav{display:flex;gap:2px;margin-left:8px}
+  .topnav button{border:0;background:transparent;color:var(--muted);padding:7px 10px;border-radius:7px;cursor:pointer}
+  .topnav button:hover{background:#f2f6f2;color:var(--ink)}
+  .topnav button.active{background:#edf3ee;color:var(--ink);font-weight:600}
+  .project{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;background:#fff}
+  .project .repo{font-weight:600}
+  .project .branch{color:var(--muted)}
+  .spacer{flex:1}
+  .icon-btn{width:32px;height:32px;border:0;background:transparent;border-radius:8px;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+  .icon-btn:hover{background:#f2f6f2;color:var(--ink)}
+  .avatar{width:29px;height:29px;border-radius:50%;background:var(--accent-soft);border:1px solid #cfe3d6;color:var(--accent-ink);display:grid;place-items:center;font-size:11px;font-weight:700}
+
+  /* three-column workbench */
+  .workbench{flex:1;min-height:0;display:grid;grid-template-columns:258px minmax(0,1fr) 342px}
+  .left,.right{background:var(--panel-soft);min-height:0;overflow:auto}
+  .left{border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px 20px}
+  .right{border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+  .center{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+
+  /* left */
+  .side-section{padding:0 4px;margin-bottom:18px}
+  .side-label{display:flex;align-items:center;justify-content:space-between;color:var(--faint);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;margin:0 4px 7px}
+  .side-label .more{border:0;background:transparent;color:var(--faint);cursor:pointer;font-size:15px;line-height:1}
+  .workspace-card{display:flex;align-items:center;gap:9px;padding:9px 9px;border:1px solid var(--line);border-radius:9px;background:#fff}
+  .workspace-card .repo-box{width:27px;height:27px;border-radius:7px;background:#f0f4f0;display:grid;place-items:center;color:var(--accent-ink);font-size:11px;font-weight:700}
+  .workspace-card b{display:block;font-size:12.5px;line-height:1.3}
+  .workspace-card small{display:block;color:var(--muted);font-size:10.5px;margin-top:1px}
+  .workspace-card .chev{margin-left:auto;color:var(--faint)}
+  .tool-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .tool{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 8px;font-size:11.5px;color:var(--muted);cursor:pointer;text-align:left}
+  .tool:hover{border-color:var(--line-strong)}
+  .tool .tdot{width:6px;height:6px;border-radius:50%;background:#c5cec7;flex:0 0 auto}
+  .tool.on{color:var(--ink);border-color:#cfe1d4;background:#f4faf6}
+  .tool.on .tdot{background:var(--accent)}
+  .tool .ti{font-size:13px;line-height:1;color:var(--faint)}
+  .tool.on .ti{color:var(--accent)}
+  .tree{margin-top:2px}
+  .tree-row{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;border-radius:6px;padding:5px 6px;color:var(--ink);font-size:11.5px;text-align:left;cursor:pointer}
+  .tree-row:hover{background:#f0f5f1}
+  .tree-row .caret{color:var(--faint);font-size:10px;width:9px}
+  .tree-row .fi{color:var(--muted);font-size:12px;width:14px;text-align:center}
+  .tree-row .fname{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tree-row .changed{margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--amber)}
+  .tree-row .changed.ok{background:var(--accent)}
+  .tree-row.indent{padding-left:22px}
+  .task-row{display:flex;gap:8px;align-items:flex-start;padding:7px 7px;border-radius:7px;cursor:pointer}
+  .task-row:hover{background:#f0f5f1}
+  .task-row.active{background:#eaf2ec}
+  .task-row .dot{margin-top:4px}
+  .task-row b{display:block;font-size:11.5px;font-weight:600;line-height:1.35}
+  .task-row small{display:block;color:var(--muted);font-size:10.5px;margin-top:2px}
+  .task-row time{margin-left:auto;color:var(--faint);font-size:10px;padding-top:2px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:0 0 auto}
+  .dot.running{background:var(--accent);box-shadow:0 0 0 3px rgba(31,111,74,.12);animation:breathe 1.8s ease-in-out infinite}
+  .dot.done{background:#7b9381}
+  .dot.amber{background:var(--amber)}
+  @keyframes breathe{0%,100%{opacity:.55}50%{opacity:1}}
+
+  /* center header + params */
+  .center-head{flex:0 0 auto;background:var(--panel);border-bottom:1px solid var(--line);padding:12px 18px 0}
+  .task-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+  .eyebrow{color:var(--muted);font-size:11px;line-height:1.3}
+  .eyebrow b{color:var(--ink);font-weight:600}
+  .center-head h1{font-size:19px;line-height:1.35;letter-spacing:-.015em;margin:4px 0 0;font-weight:700}
+  .head-actions{display:flex;align-items:center;gap:7px;flex:0 0 auto;padding-top:3px}
+  .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:7px 10px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .btn:hover{border-color:var(--line-strong);background:#fafcfa}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:var(--accent-ink)}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
+  .btn.ghost:hover{color:var(--ink);background:#f1f5f2}
+  .btn:disabled{opacity:.5;cursor:default}
+  .param-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:11px 0 11px;margin-top:4px}
+  .param{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:7px;padding:5px 8px;font-size:11px;color:var(--muted)}
+  .param b{color:var(--ink);font-weight:600}
+  .param select{border:0;background:transparent;color:var(--ink);font-weight:600;outline:0;max-width:110px;cursor:pointer}
+  .param input[type=number]{width:39px;border:0;background:transparent;color:var(--ink);font-weight:600;outline:0;text-align:right}
+  .param .check{width:13px;height:13px;accent-color:var(--accent)}
+  .param-hint{margin-left:auto;color:var(--faint);font-size:10.5px}
+
+  /* chat */
+  .chat{flex:1;min-height:0;overflow:auto;padding:22px 26px 30px}
+  .chat-inner{max-width:760px;margin:0 auto}
+  .msg{display:flex;gap:10px;margin-bottom:22px}
+  .msg .ava{width:26px;height:26px;border-radius:7px;flex:0 0 auto;display:grid;place-items:center;font-size:10px;font-weight:700}
+  .msg.user .ava{background:#e9eef1;color:#3f5360}
+  .msg.agent .ava{background:var(--accent-soft);color:var(--accent-ink);border:1px solid #d4e6da}
+  .msg .body{min-width:0;flex:1}
+  .msg .name{font-size:11px;color:var(--muted);margin-bottom:5px}
+  .msg .name b{color:var(--ink);font-weight:600;margin-right:5px}
+  .msg p{margin:0 0 8px;font-size:13px;line-height:1.7}
+  .msg.user p{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 2px 10px rgba(20,30,24,.03)}
+  .msg.agent p{color:var(--ink)}
+  .steps{display:flex;flex-direction:column;gap:5px;margin:10px 0 0}
+  .step-line{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);border-left:2px solid var(--line);padding:3px 0 3px 10px}
+  .step-line .sico{color:var(--faint);font-size:11px}
+  .step-line.done{color:var(--ink)}
+  .step-line.done .sico{color:var(--accent)}
+  .step-line.active{border-left-color:var(--accent);color:var(--ink)}
+  .step-line .tag{margin-left:auto;color:var(--faint);font-size:10.5px;font-family:ui-monospace,monospace}
+  .tool-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:3px 7px;font-size:10.5px;color:var(--muted);margin-right:4px}
+  .tool-chip b{color:var(--ink);font-weight:600}
+  .composer-wrap{flex:0 0 auto;padding:10px 26px 18px;background:linear-gradient(180deg,rgba(243,245,243,0),var(--bg) 28%)}
+  .composer{max-width:760px;margin:0 auto;border:1px solid var(--line);border-radius:11px;background:#fff;box-shadow:0 6px 22px rgba(20,30,24,.06)}
+  .composer textarea{width:100%;min-height:58px;resize:none;border:0;outline:0;background:transparent;padding:12px 13px 4px;font-size:13.5px;line-height:1.55;color:var(--ink)}
+  .composer textarea::placeholder{color:var(--faint)}
+  .composer-foot{display:flex;align-items:center;gap:8px;padding:5px 8px 8px 10px}
+  .composer-foot .hint{color:var(--faint);font-size:10.5px;margin-right:auto}
+  .send{width:32px;height:32px;border:0;border-radius:7px;background:var(--accent);color:#fff;display:grid;place-items:center;cursor:pointer}
+  .send:hover{background:var(--accent-ink)}
+
+  /* right */
+  .right-top{padding:14px 15px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .right-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .right-title b{font-size:12.5px}
+  .right-title button{border:0;background:transparent;color:var(--faint);cursor:pointer;font-size:15px}
+  .run-state{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted);margin-bottom:11px}
+  .run-state b{color:var(--ink);font-weight:600}
+  .run-state .elapsed{color:var(--faint)}
+  .metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .metric{border:1px solid var(--line);border-radius:8px;padding:8px 9px;background:var(--panel-soft)}
+  .metric b{display:block;font-size:14px;line-height:1.2;font-weight:700;letter-spacing:-.01em}
+  .metric span{display:block;color:var(--muted);font-size:10.5px;margin-top:2px}
+  .metric .up{color:var(--accent-ink)}
+  .audit-card{display:flex;gap:9px;align-items:flex-start;border:1px solid #d5e5da;background:#f3f9f5;border-radius:9px;padding:9px 10px;margin-top:11px}
+  .audit-card .shield{width:25px;height:25px;border-radius:7px;background:#e1f0e6;color:var(--accent);display:grid;place-items:center;flex:0 0 auto}
+  .audit-card b{display:block;font-size:11.5px;color:var(--accent-ink)}
+  .audit-card small{display:block;color:var(--muted);font-size:10.5px;margin-top:2px;line-height:1.4}
+  .audit-card button{margin-left:auto;border:0;background:transparent;color:var(--accent);font-size:10.5px;cursor:pointer;white-space:nowrap;padding:2px 0}
+  .audit-card button:hover{text-decoration:underline}
+
+  /* flow */
+  .flow-wrap{flex:1;min-height:0;display:flex;flex-direction:column;padding:14px 15px 16px;background:var(--panel-soft);overflow:hidden}
+  .flow-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:3px}
+  .flow-title b{font-size:12.5px}
+  .flow-title span{font-size:10.5px;color:var(--faint)}
+  .flow-sub{color:var(--muted);font-size:10.5px;line-height:1.5;margin-bottom:12px}
+  .flow{display:flex;flex-direction:column;min-height:0}
+  .flow-node{display:flex;align-items:center;gap:9px;width:100%;border:1px solid transparent;background:transparent;border-radius:8px;padding:6px 6px;text-align:left;cursor:pointer;position:relative}
+  .flow-node:hover{background:#f1f6f2}
+  .flow-node .node-icon{width:25px;height:25px;border-radius:50%;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:var(--faint);flex:0 0 auto;position:relative;z-index:1}
+  .flow-node.done .node-icon{border-color:#cbe0d1;background:var(--accent-soft);color:var(--accent)}
+  .flow-node.active .node-icon{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 4px rgba(31,111,74,.08)}
+  .flow-node.pending .node-icon{color:var(--faint)}
+  .flow-node .node-text{min-width:0;flex:1}
+  .flow-node b{display:block;font-size:11.5px;font-weight:600;line-height:1.3}
+  .flow-node span{display:block;color:var(--muted);font-size:10.5px;line-height:1.4;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .flow-node .node-state{font-size:10px;color:var(--faint);margin-left:auto;white-space:nowrap}
+  .flow-node.active .node-state{color:var(--accent-ink)}
+  .flow-node.pending b,.flow-node.pending span{color:var(--faint)}
+  .flow-connector{width:1px;height:9px;background:var(--line);margin-left:18px;position:relative}
+  .flow-connector.done{background:#bcd7c4}
+  .flow-connector.active{background:linear-gradient(#bcd7c4,var(--line))}
+  .flow-pulse{width:1px;height:9px;background:linear-gradient(180deg,var(--accent),transparent);margin-left:18px;animation:pulse 1.1s linear infinite}
+  @keyframes pulse{0%{opacity:.25}50%{opacity:1}100%{opacity:.25}}
+  .flow-note{margin-top:auto;padding-top:11px;border-top:1px solid var(--line);color:var(--muted);font-size:10.5px;line-height:1.55}
+  .flow-note b{color:var(--accent-ink);font-weight:600}
+
+  /* toast + modal */
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(14px);background:#1d2821;color:#fff;padding:9px 13px;border-radius:8px;font-size:12px;opacity:0;pointer-events:none;transition:.2s;z-index:80}
+  .toast.show{opacity:1;transform:translateX(-50%)}
+  .overlay{position:fixed;inset:0;background:rgba(16,24,19,.35);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:24px;z-index:70}
+  .overlay[hidden]{display:none}
+  .modal{width:min(760px,100%);max-height:88vh;background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:0 24px 70px rgba(15,24,18,.22);display:flex;flex-direction:column;overflow:hidden}
+  .modal-head{display:flex;align-items:flex-start;gap:12px;padding:17px 19px 13px;border-bottom:1px solid var(--line)}
+  .modal-head h2{margin:0 0 4px;font-size:16px}.modal-head p{margin:0;color:var(--muted);font-size:11.5px}
+  .modal-head .close{margin-left:auto;border:0;background:#f2f5f2;border-radius:7px;width:29px;height:29px;cursor:pointer;color:var(--muted)}
+  .modal-body{overflow:auto;padding:17px 19px}
+  .modal-foot{display:flex;gap:8px;align-items:center;padding:12px 19px;border-top:1px solid var(--line);background:#fcfdfc}
+  .modal-foot .hint{color:var(--muted);font-size:11px;margin-right:auto}
+  .file-row{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid #f0f3f0}
+  .file-row:last-child{border-bottom:0}
+  .file-row .path{font:11.5px ui-monospace,monospace;flex:1}
+  .add{color:#217a4c}.del{color:#a34b45}
+  .diff{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:9px;font:11.5px/1.6 ui-monospace,monospace}
+  .diff .filebar{display:flex;gap:8px;padding:7px 9px;background:#f7f9f7;border-bottom:1px solid var(--line);color:var(--muted)}
+  .diff pre{margin:0;padding:11px;overflow:auto;background:#fff}
+  .diff .a{color:#1e6b43;background:#f1faf4;display:block}.diff .d{color:#9b3a34;background:#fdf2f2;display:block}
+  .audit-row{display:flex;gap:9px;padding:9px 0;border-bottom:1px solid #f0f3f0}
+  .audit-row .t{color:var(--faint);font:10.5px ui-monospace,monospace;white-space:nowrap;padding-top:1px}
+  .audit-row .what{font-size:12px}.audit-row .what span{display:block;color:var(--muted);font-size:10.5px;margin-top:2px}
+
+  @media (max-width:1180px){
+    .workbench{grid-template-columns:230px minmax(0,1fr) 300px}
+    .chat{padding:18px 20px 26px}.composer-wrap{padding:8px 20px 14px}
+  }
+  @media (max-width:900px){
+    .workbench{grid-template-columns:220px minmax(0,1fr)}
+    .right{display:none}
+    .brand small{display:none}
+  }
+  @media (max-width:700px){
+    .workbench{grid-template-columns:minmax(0,1fr)}
+    .left{display:none}
+    .topnav{display:none}
+    .project .branch{display:none}
+    .chat{padding:16px 14px 22px}
+    .composer-wrap{padding:8px 12px 14px}
+    .center-head{padding:10px 14px 0}
+    .task-title-row{flex-direction:column;gap:8px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">UI</span>Harness<small>for developers</small></div>
+    <nav class="topnav" aria-label="主导航"><button class="active">工作台</button><button id="navRecord">记录</button></nav>
+    <button class="project" aria-label="项目"><span class="dot done"></span><span class="repo">axios</span><span class="branch">/ main</span><span style="color:var(--faint)">⌄</span></button>
+    <span class="spacer"></span>
+    <button class="icon-btn" aria-label="帮助">?</button><div class="avatar">PM</div>
+  </header>
+
+  <div class="workbench">
+    <!-- LEFT: workspace, tools, files, tasks -->
+    <aside class="left" aria-label="工作区">
+      <div class="side-section">
+        <div class="side-label">工作区</div>
+        <div class="workspace-card"><span class="repo-box">ax</span><div><b>axios</b><small>main · 本地副本</small></div><span class="chev">⌄</span></div>
+      </div>
+      <div class="side-section">
+        <div class="side-label">工具 <span class="more">⋯</span></div>
+        <div class="tool-grid">
+          <button class="tool on" aria-pressed="true"><span class="tdot"></span><span class="ti">▤</span>读文件</button>
+          <button class="tool on" aria-pressed="true"><span class="tdot"></span><span class="ti">⌕</span>搜索</button>
+          <button class="tool on" aria-pressed="true"><span class="tdot"></span><span class="ti">✎</span>编辑</button>
+          <button class="tool on" aria-pressed="true"><span class="tdot"></span><span class="ti">▸</span>终端</button>
+          <button class="tool on" aria-pressed="true"><span class="tdot"></span><span class="ti">✓</span>测试</button>
+          <button class="tool" aria-pressed="false"><span class="tdot"></span><span class="ti">◎</span>网络</button>
+        </div>
+      </div>
+      <div class="side-section">
+        <div class="side-label">文件 <span class="more">＋</span></div>
+        <div class="tree">
+          <button class="tree-row"><span class="caret">▾</span><span class="fi">▱</span><span class="fname">axios/</span></button>
+          <button class="tree-row indent"><span class="caret"></span><span class="fi">▤</span><span class="fname">README.md</span><span class="changed" title="本次修改"></span></button>
+          <button class="tree-row indent"><span class="caret"></span><span class="fi">▤</span><span class="fname">package.json</span></button>
+          <button class="tree-row"><span class="caret">▾</span><span class="fi">▱</span><span class="fname">docs/</span></button>
+          <button class="tree-row indent"><span class="caret"></span><span class="fi">▤</span><span class="fname">quickstart.md</span><span class="changed" title="本次修改"></span></button>
+          <button class="tree-row"><span class="caret">▾</span><span class="fi">▱</span><span class="fname">lib/</span></button>
+          <button class="tree-row indent"><span class="caret"></span><span class="fi">▤</span><span class="fname">utils.js</span></button>
+        </div>
+      </div>
+      <div class="side-section">
+        <div class="side-label">任务 <span class="more">＋</span></div>
+        <div class="task-row active"><span class="dot running"></span><div><b>补全 README 安装步骤</b><small>正在修改 2 个文件</small></div><time>1m</time></div>
+        <div class="task-row"><span class="dot done"></span><div><b>修复 URL 拼接边界</b><small>已完成 · 2 个文件</small></div><time>昨天</time></div>
+        <div class="task-row"><span class="dot done"></span><div><b>检查测试失败原因</b><small>只读任务</small></div><time>12-12</time></div>
+      </div>
+    </aside>
+
+    <!-- CENTER: parameters + chat -->
+    <main class="center">
+      <div class="center-head">
+        <div class="task-title-row">
+          <div><div class="eyebrow"><b>axios</b> / main · 本地工作区</div><h1>补全 README 安装步骤</h1></div>
+          <div class="head-actions"><button class="btn ghost" id="stopBtn">停止</button><button class="btn primary" id="reviewBtn">审阅修改</button></div>
+        </div>
+        <div class="param-bar" aria-label="任务参数">
+          <label class="param">模型 <select><option>DeepSeek</option><option>Qwen</option><option>local-mock</option></select></label>
+          <label class="param">权限 <select><option>标准</option><option>只读</option><option>严格</option></select></label>
+          <label class="param">最大步数 <input type="number" value="20" min="1" max="100"></label>
+          <label class="param"><input type="checkbox" class="check" checked> 自动验证</label>
+          <span class="param-hint">参数只影响下一次运行</span>
+        </div>
+      </div>
+
+      <div class="chat" id="chat">
+        <div class="chat-inner">
+          <div class="msg user"><div class="ava">你</div><div class="body"><div class="name"><b>你</b>刚刚</div><p>请补全 README 的安装步骤，覆盖 Linux 和 Windows，不要改代码逻辑。</p></div></div>
+          <div class="msg agent"><div class="ava">AI</div><div class="body"><div class="name"><b>Agent</b> · DeepSeek <span style="color:var(--accent)">● 正在执行</span></div>
+            <p>我会先检查现有文档和发布包，然后补全 README 和 quickstart，最后运行文档检查。</p>
+            <div class="steps">
+              <div class="step-line done"><span class="sico">✓</span>读取了 6 个相关文件<span class="tag">14:32:10</span></div>
+              <div class="step-line done"><span class="sico">✓</span>制定修改计划：2 个文件<span class="tag">14:32:18</span></div>
+              <div class="step-line active"><span class="sico">●</span>正在更新 README.md<span class="tag">14:32:31</span></div>
+              <div class="step-line"><span class="sico">○</span>运行文档检查<span class="tag">等待</span></div>
+            </div>
+            <div style="margin-top:10px"><span class="tool-chip"><b>读取</b> 6 文件</span><span class="tool-chip"><b>编辑</b> README.md</span><span class="tool-chip"><b>编辑</b> docs/quickstart.md</span></div>
+            <div style="margin-top:12px;display:flex;gap:7px;flex-wrap:wrap"><button class="btn" id="chatReview">查看修改摘要</button><button class="btn ghost" id="chatRecord">查看执行记录</button></div>
+          </div></div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer"><textarea id="input" aria-label="输入任务" placeholder="继续补充要求，或输入下一条任务…"></textarea><div class="composer-foot"><span class="hint">Enter 发送 · Shift+Enter 换行</span><button class="send" id="send" aria-label="发送">↑</button></div></div>
+      </div>
+    </main>
+
+    <!-- RIGHT: metrics/audit + flow -->
+    <aside class="right" aria-label="执行指标与审计">
+      <div class="right-top">
+        <div class="right-title"><b>本次执行</b><button aria-label="设置">⋯</button></div>
+        <div class="run-state"><span class="dot running" id="runDot"></span><b id="runText">正在修改</b><span class="elapsed" id="elapsed">1m 42s</span></div>
+        <div class="metric-grid">
+          <div class="metric"><b id="mFiles">2</b><span>修改文件</span></div>
+          <div class="metric"><b><span class="up" id="mAdd">+24</span> <span style="color:#a34b45" id="mDel">−3</span></b><span>行变更</span></div>
+          <div class="metric"><b><span id="mSteps">3</span> / 5</b><span>步骤</span></div>
+          <div class="metric"><b id="mEvents">42</b><span>审计事件</span></div>
+        </div>
+        <div class="audit-card"><div class="shield"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></div><div><b>审计记录已验证</b><small>哈希链完整 · 可导出 · 可回放</small></div><button id="auditBtn">查看 →</button></div>
+      </div>
+
+      <div class="flow-wrap">
+        <div class="flow-title"><b>任务流程</b><span>模型执行 · 实时记录</span></div>
+        <div class="flow-sub">每个节点都对应一段可验证的执行记录。</div>
+        <div class="flow" id="flow">
+          <button class="flow-node done" data-node="understand"><span class="node-icon">✓</span><span class="node-text"><b>理解仓库</b><span>读取相关文件，确认边界</span></span><span class="node-state">完成</span></button>
+          <div class="flow-connector done"></div>
+          <button class="flow-node done" data-node="plan"><span class="node-icon">✓</span><span class="node-text"><b>计划</b><span>确定修改范围与验证方式</span></span><span class="node-state">完成</span></button>
+          <div class="flow-connector active"></div>
+          <button class="flow-node active" data-node="edit"><span class="node-icon">✎</span><span class="node-text"><b>编辑</b><span>正在更新 README.md</span></span><span class="node-state">进行中</span></button>
+          <div class="flow-pulse"></div>
+          <button class="flow-node pending" data-node="verify"><span class="node-icon">✓</span><span class="node-text"><b>验证</b><span>文档检查 / 示例命令</span></span><span class="node-state">等待</span></button>
+          <div class="flow-connector"></div>
+          <button class="flow-node pending" data-node="review"><span class="node-icon">▤</span><span class="node-text"><b>审阅</b><span>等待你确认修改</span></span><span class="node-state">等待</span></button>
+        </div>
+        <div class="flow-note"><b>✓ 每一步都在写入执行记录</b><br>完成后可从这里看到一个完整、可验证的任务轨迹。</div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="overlay" id="overlay" hidden><div class="modal" role="dialog" aria-modal="true" aria-label="审阅修改"><div class="modal-head"><div><h2 id="modalTitle">审阅修改</h2><p id="modalSub">2 个文件 · +24 −3 · 来自本次任务</p></div><button class="close" id="closeModal">×</button></div><div class="modal-body" id="modalBody"></div><div class="modal-foot"><span class="hint">接受后才会写入正式工作区。</span><button class="btn" id="modalRecord">查看执行记录</button><button class="btn primary" id="acceptBtn">接受修改</button></div></div></div>
+
+<script>
+(function(){
+  const $=(s)=>document.querySelector(s);
+  let toastTimer;
+  function toast(text){const t=$('#toast');t.textContent=text;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200);}
+  function summary(){return `<div class="file-row"><span>▤</span><span class="path">README.md</span><span class="add">+18</span><span class="del">−2</span><span style="color:var(--muted);font-size:11px">安装步骤</span></div><div class="file-row"><span>▤</span><span class="path">docs/quickstart.md</span><span class="add">+6</span><span class="del">−1</span><span style="color:var(--muted);font-size:11px">快速开始</span></div><p style="color:var(--muted);font-size:11.5px;margin:12px 0 0">改动集中在安装说明，不涉及代码逻辑。接受后可以随时从执行记录撤销。</p>`;}
+  function diff(){return `<div class="diff"><div class="filebar"><b>README.md</b><span>+18 −2</span></div><pre><span class="d">- ## Install</span><span class="d">- npm install</span><span class="a">+ ## Install</span><span class="a">+ 1. Download the release package</span><span class="a">+ 2. Verify SHA-256</span><span class="a">+ 3. Run ui doctor</span></pre></div><div class="diff"><div class="filebar"><b>docs/quickstart.md</b><span>+6 −1</span></div><pre><span class="d">- 运行 ui</span><span class="a">+ 先运行 ui doctor 检查环境</span><span class="a">+ 再用 ui run 开始第一个任务</span></pre></div>`;}
+  let currentTab='summary';
+  function openModal(tab){currentTab=tab||'summary';$('#modalTitle').textContent='审阅修改';$('#modalSub').textContent='2 个文件 · +24 −3 · 来自本次任务';$('#modalBody').innerHTML=currentTab==='diff'?diff():summary();$('#modalBody').insertAdjacentHTML('afterbegin','<div style="display:flex;gap:6px;margin-bottom:10px"><button class="btn" data-tab="summary">修改摘要</button><button class="btn" data-tab="diff">原始 diff</button></div>');$('#modalBody').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>openModal(b.dataset.tab));$('#acceptBtn').style.display='';$('#overlay').hidden=false;$('#closeModal').focus();}
+  function closeModal(){$('#overlay').hidden=true;}
+  function accept(){toast('已应用 2 个文件');closeModal();$('#runText').textContent='已完成';$('#runDot').className='dot done';$('#reviewBtn').textContent='查看修改';$('#stopBtn').disabled=true;$('#acceptBtn').disabled=true;document.querySelectorAll('.flow-node').forEach(n=>{n.classList.remove('active','pending');n.classList.add('done');n.querySelector('.node-state').textContent='完成';});$('#flow').querySelectorAll('.flow-pulse,.flow-connector').forEach(c=>c.classList.add('done'));}
+  function audit(){$('#modalTitle').textContent='执行记录';$('#modalSub').textContent='42 个事件 · 哈希链完整 · 可导出';$('#modalBody').innerHTML=`<div style="border:1px solid var(--line);border-radius:9px;padding:10px;display:flex;align-items:center;gap:10px;background:#fbfdfb;margin-bottom:8px"><span style="color:var(--muted);font-size:11.5px;margin-right:auto">这份记录可以独立保存、离线转发和重新校验。</span><button class="btn" id="exportBtn">导出记录</button></div><div class="audit-row"><span class="t">14:32:08</span><div class="what">开始任务<span>workspace axios · model deepseek</span></div></div><div class="audit-row"><span class="t">14:32:10</span><div class="what">读取 6 个文件<span>README.md · docs/quickstart.md · package.json</span></div></div><div class="audit-row"><span class="t">14:32:18</span><div class="what">生成修改计划<span>2 个文件 · 不改代码逻辑</span></div></div><div class="audit-row"><span class="t">14:32:31</span><div class="what">更新 README.md<span>+18 −2</span></div></div><div class="audit-row"><span class="t">14:33:02</span><div class="what">校验执行记录<span>哈希链完整 · 没有未完成步骤</span></div></div>`;$('#acceptBtn').style.display='none';$('#overlay').hidden=false;$('#exportBtn').onclick=()=>toast('原型模式：真实版本会下载 audit bundle');}
+  $('#reviewBtn').onclick=()=>openModal('summary');$('#chatReview').onclick=()=>openModal('summary');$('#auditBtn').onclick=audit;$('#navRecord').onclick=audit;$('#chatRecord').onclick=audit;$('#modalRecord').onclick=audit;$('#closeModal').onclick=closeModal;$('#acceptBtn').onclick=accept;$('#overlay').onclick=(e)=>{if(e.target===$('#overlay'))closeModal()};document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#overlay').hidden)closeModal();});
+  $('#stopBtn').onclick=()=>{toast('任务已停止');$('#runText').textContent='已停止';$('#runDot').className='dot red';$('#reviewBtn').disabled=true;};
+  document.querySelectorAll('.tool').forEach(t=>t.onclick=()=>{t.classList.toggle('on');t.setAttribute('aria-pressed',t.classList.contains('on'));});
+  document.querySelectorAll('.flow-node').forEach(n=>n.onclick=()=>{toast('这一步对应一段执行记录');});
+  $('#send').onclick=()=>{const t=$('#input').value.trim();if(!t)return;$('#input').value='';toast('原型模式：真实版本会发送到 Agent');};
+})();
+</script>
+</body>
+</html>
