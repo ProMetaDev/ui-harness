@@ -51,6 +51,10 @@
           <span class="param-hint">权限下一轮生效；其余由启动参数决定</span>
         </div>
       </div>
+      <div class="failure-banner" id="failureBanner" hidden role="alert">
+        <div><b>任务未完成</b><span id="failureText"></span></div>
+        <button class="btn" type="button" id="retryBtn">重试</button>
+      </div>
       <div class="chat" id="chat">
         <div class="chat-inner">
           <div class="welcome" id="welcome" hidden>

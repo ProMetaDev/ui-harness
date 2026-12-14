@@ -7,7 +7,8 @@
   const state = {
     meta: null, ready: null, sessions: [], busy: false, seq: 0,
     eventLog: [], approvalSeq: 0, checkpoint: '', changes: null,
-    treePath: '', messageCount: 0, lastTurn: null
+    treePath: '', messageCount: 0, lastTurn: null,
+    failed: false, lastTask: '', lastError: ''
   };
   let es = null;
   let reconnectTimer = null;
@@ -236,8 +237,29 @@
     state.busy = busy;
     $('#stopBtn').disabled = !busy;
     const dot = $('#runDot'), txt = $('#runText');
-    dot.className = 'dot ' + (busy ? 'running' : 'done');
-    txt.textContent = busy ? '正在执行' : '空闲';
+    if (busy) { state.failed = false; hideFailure(); }
+    if (!busy && state.failed) {
+      dot.className = 'dot red';
+      txt.textContent = '失败';
+    } else {
+      dot.className = 'dot ' + (busy ? 'running' : 'done');
+      txt.textContent = busy ? '正在执行' : '空闲';
+    }
+  }
+  function showFailure(message) {
+    state.failed = true;
+    state.lastError = message || '任务没有完成';
+    const dot = $('#runDot'), txt = $('#runText');
+    if (dot) dot.className = 'dot red';
+    if (txt) txt.textContent = '失败';
+    const banner = $('#failureBanner'), text = $('#failureText');
+    if (banner) banner.hidden = false;
+    if (text) text.textContent = state.lastError;
+    const stop = $('#stopBtn'); if (stop) stop.disabled = true;
+  }
+  function hideFailure() {
+    state.failed = false; state.lastError = '';
+    const banner = $('#failureBanner'); if (banner) banner.hidden = true;
   }
   function countPatch(patch) {
     let add = 0, del = 0;
@@ -296,6 +318,19 @@
       const add = document.createElement('span'); add.className = 'add'; add.textContent = '+' + a;
       const del = document.createElement('span'); del.className = 'del'; del.textContent = '−' + d;
       head.appendChild(cb); head.appendChild(path); head.appendChild(add); head.appendChild(del);
+      const rewind = document.createElement('button');
+      rewind.type = 'button'; rewind.className = 'file-revert'; rewind.textContent = '回退';
+      rewind.title = '把整个文件回退到 checkpoint';
+      rewind.addEventListener('click', async () => {
+        if (!confirm('把 ' + c.path + ' 整个文件回退到 checkpoint？')) return;
+        try {
+          await json('/api/revert', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({checkpoint: state.checkpoint, path: c.path, confirm: true})});
+          toast('已回退 ' + c.path);
+          await refreshRun();
+          if (state.changes) openReview();
+        } catch (e) { toast('回退失败：' + e.message); }
+      });
+      head.appendChild(rewind);
       card.appendChild(head);
       const hunkBoxes = [];
       const hunks = c.hunks || [];
@@ -486,9 +521,18 @@
         ['[data-approval-id="' + ev.approvalId + '"]'].forEach((sel) => { const n = $(sel); if (n) n.remove(); });
         break;
       case 'error':
-        addSystem('错误：' + (ev.message || '未知')); break;
-      case 'turn':
-        setBusy(false); refreshRun(); break;
+        addSystem('错误：' + (ev.message || '未知'));
+        showFailure(ev.message || '任务执行出错');
+        break;
+      case 'turn': {
+        const reason = ev.reason || 'done';
+        const stopped = reason === 'cancelled' || reason === 'cancel' || reason === 'cancelled-by-user';
+        state.failed = !(reason === 'done' || stopped);
+        state.lastError = state.failed ? ('结束原因：' + reason) : '';
+        setBusy(false);
+        refreshRun();
+        break;
+      }
       case 'task-started':
         setBusy(true); break;
       case 'task-cancelled':
@@ -544,11 +588,13 @@
   /* ---------- actions ---------- */
   async function send() {
     const input = $('#input'); const text = input.value.trim(); if (!text) return;
+    state.lastTask = text;
+    state.failed = false; hideFailure();
     input.value = '';
     try {
       const out = await json('/api/say', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({text})});
-      if (out && out.ok === false) { addSystem('发送失败：' + (out.reason || '未知')); }
-    } catch (e) { addSystem('发送失败：' + e.message); }
+      if (out && out.ok === false) { addSystem('发送失败：' + (out.reason || '未知')); showFailure(out.reason || '发送失败'); }
+    } catch (e) { addSystem('发送失败：' + e.message); showFailure(e.message); }
   }
   async function stop() {
     try { await json('/api/cancel', {method:'POST', headers:{'content-type':'application/json'}, body:'{}'}); }
@@ -574,6 +620,11 @@
   $('#navRecord').onclick = openRecord;
   const recordBack = $('#recordBack');
   if (recordBack) recordBack.onclick = closeRecord;
+  const retryBtn = $('#retryBtn');
+  if (retryBtn) retryBtn.onclick = () => {
+    if (!state.lastTask) { toast('没有可重试的任务'); return; }
+    const input = $('#input'); input.value = state.lastTask; send();
+  };
   $$('.welcome-prompts button').forEach((b) => b.addEventListener('click', () => {
     const input = $('#input'); if (!input) return;
     input.value = b.dataset.prompt || ''; input.focus();
