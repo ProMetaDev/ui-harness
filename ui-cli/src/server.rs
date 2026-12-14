@@ -1619,6 +1619,117 @@ fn replay_journal_into_hub_impl(
     }
 }
 
+/// 当前任务的只读展示投影。当前实现从 Hub 事件流派生（source=derived）；
+/// 以后增加显式 plan/step 事件时，只需替换这里的推导，不变 /api/runview 契约。
+fn run_view(hub: &Hub) -> Json {
+    use std::sync::atomic::Ordering;
+    let busy = hub.busy.load(Ordering::SeqCst);
+    let waiting = hub.approval.lock().map(|g| g.is_some()).unwrap_or(false);
+    let log = hub.log.lock().unwrap().clone();
+    let mut task = String::new();
+    let mut tool_calls = 0u64;
+    let mut event_count = 0u64;
+    let mut last_turn = String::new();
+    let mut last_error = String::new();
+    let mut phase = "understand".to_string();
+    for (_seq, line) in &log {
+        let Ok(ev) = json::parse(line) else { continue };
+        event_count += 1;
+        match ev.str_at("type") {
+            Some("user") => {
+                if let Some(text) = ev.str_at("text") {
+                    task = text.to_string();
+                }
+            }
+            Some("tool") => {
+                tool_calls += 1;
+                let name = ev.str_at("name").unwrap_or("");
+                phase = match name {
+                    "fs_write" | "fs_edit" | "fs_append" | "patch" | "fs_mv" => "edit",
+                    "shell" => "verify",
+                    "fs_read" | "grep" | "tree" | "fs_search" => "understand",
+                    "todo" | "skill" => "plan",
+                    _ => "edit",
+                }
+                .to_string();
+            }
+            Some("approval") => phase = "approval".to_string(),
+            Some("turn") => {
+                last_turn = ev.str_at("reason").unwrap_or("done").to_string();
+                phase = "review".to_string();
+            }
+            Some("error") => {
+                last_error = ev.str_at("message").unwrap_or("error").to_string();
+            }
+            _ => {}
+        }
+    }
+    let stopped = matches!(last_turn.as_str(), "cancelled" | "cancel" | "cancelled-by-user");
+    let status = if waiting {
+        "waiting_approval"
+    } else if busy {
+        "running"
+    } else if last_turn.is_empty() {
+        "idle"
+    } else if last_turn == "done" {
+        "done"
+    } else if stopped {
+        "cancelled"
+    } else {
+        "failed"
+    };
+    let phases = [
+        ("understand", "理解仓库", "读取相关文件，确认边界"),
+        ("plan", "计划", "确定修改范围与验证方式"),
+        ("edit", "编辑", "更新文件"),
+        ("verify", "验证", "运行检查或测试"),
+        ("review", "审阅", "等待你确认修改"),
+    ];
+    let active_idx = phases.iter().position(|(id, _, _)| *id == phase).unwrap_or(0);
+    let steps = phases
+        .iter()
+        .enumerate()
+        .map(|(i, (id, label, detail))| {
+            let step_status = if status == "done" {
+                "done"
+            } else if status == "idle" || status == "cancelled" {
+                "pending"
+            } else if i < active_idx {
+                "done"
+            } else if i == active_idx {
+                if waiting || status == "failed" { "paused" } else { "active" }
+            } else {
+                "pending"
+            };
+            Json::obj(vec![
+                ("id", Json::from(*id)),
+                ("label", Json::from(*label)),
+                ("status", Json::from(step_status)),
+                ("detail", Json::from(*detail)),
+            ])
+        })
+        .collect::<Vec<_>>();
+    let checkpoint = ui_core::checkpoint::list(&hub.workspace)
+        .ok()
+        .and_then(|rows| rows.first().cloned());
+    Json::obj(vec![
+        ("source", Json::from("derived")),
+        ("runId", Json::from(format!("run-{}", event_count))),
+        ("task", Json::from(if task.is_empty() { "新任务" } else { task.as_str() })),
+        ("status", Json::from(status)),
+        ("phase", Json::from(phase.as_str())),
+        ("steps", Json::Arr(steps)),
+        ("toolCalls", Json::from(tool_calls)),
+        ("eventCount", Json::from(event_count)),
+        ("lastTurn", Json::from(last_turn.as_str())),
+        ("lastError", Json::from(last_error.as_str())),
+        ("waitingApproval", Json::Bool(waiting)),
+        ("checkpoint", checkpoint.unwrap_or(Json::Null)),
+        ("seq", Json::from(hub.seq.load(Ordering::SeqCst))),
+        ("updatedAt", Json::from(ui_core::time::now_ms())),
+    ])
+}
+
 pub fn serve(
     mut agent: Agent,
     addr: &str,
@@ -3239,6 +3350,7 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
             }
         }
         ("GET", "/api/metrics") => text_response(&mut stream, &metrics_text(&hub)),
+        ("GET", "/api/runview") => json_response(&mut stream, &run_view(&hub).to_compact()),
         ("GET", "/api/state") => {
             // 页面刷新后要靠这三样把按钮恢复成真相：在跑哪个、排队有哪些、
             // 哪一张审批卡还等着人点。

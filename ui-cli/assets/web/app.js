@@ -271,7 +271,8 @@
   }
   async function refreshRun() {
     try {
-      const [st, cps] = await Promise.all([json('/api/state'), json('/api/checkpoints')]);
+      const [st, cps, rv] = await Promise.all([json('/api/state'), json('/api/checkpoints'), json('/api/runview')]);
+      state.runview = rv;
       state.busy = !!st.busy;
       $('#stopBtn').disabled = !st.busy;
       const cks = Array.isArray(cps) ? cps : [];
@@ -279,7 +280,8 @@
       $('#reviewBtn').disabled = !state.checkpoint;
       const auditSub = $('#auditSub');
       if (auditSub) auditSub.textContent = st.busy ? '任务执行中' : state.checkpoint ? '本次修改已记录' : '等待任务开始';
-      if (!st.busy && state.checkpoint) updateFlow({type:'turn'});
+      if (!st.busy && state.checkpoint && !(rv && rv.steps)) updateFlow({type:'turn'});
+      if (rv && rv.steps) renderRunView(rv);
       if (state.checkpoint && cks.length) {
         const diff = await json('/api/diff?checkpoint=' + encodeURIComponent(state.checkpoint));
         state.changes = diff;
@@ -548,6 +550,31 @@
     updateFlow(ev);
     $('#mEvents').textContent = state.eventLog.length;
     scrollBottom();
+  }
+  function renderRunView(rv) {
+    const flow = $('#flow'); if (!flow || !rv || !rv.steps) return;
+    const icons = {understand:'✓', plan:'✓', edit:'✎', verify:'✓', review:'▤'};
+    flow.textContent = '';
+    rv.steps.forEach((s, i) => {
+      const status = s.status === 'paused' ? 'active' : s.status;
+      const node = document.createElement('button'); node.className = 'flow-node ' + status;
+      node.title = '这一步对应一段执行记录';
+      const icon = document.createElement('span'); icon.className = 'node-icon'; icon.textContent = icons[s.id] || '·';
+      const text = document.createElement('span'); text.className = 'node-text';
+      const b = document.createElement('b'); b.textContent = s.label || s.id;
+      const sub = document.createElement('span'); sub.textContent = s.detail || '';
+      text.appendChild(b); text.appendChild(sub);
+      const stateEl = document.createElement('span'); stateEl.className = 'node-state';
+      stateEl.textContent = status === 'done' ? '完成' : status === 'active' ? (s.status === 'paused' ? '暂停' : '进行中') : '等待';
+      node.appendChild(icon); node.appendChild(text); node.appendChild(stateEl);
+      node.addEventListener('click', openRecord);
+      flow.appendChild(node);
+      if (i < rv.steps.length - 1) {
+        const c = document.createElement('div');
+        c.className = 'flow-connector ' + (status === 'done' ? 'done' : '');
+        flow.appendChild(c);
+      }
+    });
   }
   function updateFlow(ev) {
     const flow = $('#flow'); if (!flow) return;
