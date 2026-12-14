@@ -171,7 +171,7 @@ def main():
              "--window-size=1440,900",
              f"--remote-debugging-port={debug}", f"--user-data-dir={profile}",
              "--no-first-run", "--no-default-browser-check",
-             f"http://127.0.0.1:{port}/?shot=1"],
+             f"http://127.0.0.1:{port}/advanced?shot=1"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         targets = json.loads(wait_url(f"http://127.0.0.1:{debug}/json/list"))
@@ -184,7 +184,7 @@ def main():
             raise RuntimeError("no page target: " + repr(targets))
         ws = WS(page["webSocketDebuggerUrl"])
         # 不依赖 Chrome 的初始 target 是否已经加载；显式导航一次。
-        cdp(ws, "Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+        cdp(ws, "Page.navigate", {"url": f"http://127.0.0.1:{port}/advanced"})
         cdp(ws, "Page.bringToFront", {})
         time.sleep(0.8)
         value = evaluate(ws, """(() => {

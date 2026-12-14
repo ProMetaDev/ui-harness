@@ -2350,9 +2350,10 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
     }
 
     match (method.as_str(), path.as_str()) {
-        ("GET", "/") => html(&mut stream, CHAT_HTML),
-        ("GET", "/admin") => html(&mut stream, ADMIN_HTML),
+        ("GET", "/") => html(&mut stream, APP_HTML),
         ("GET", "/app") => html(&mut stream, APP_HTML),
+        ("GET", "/advanced") => html(&mut stream, CHAT_HTML),
+        ("GET", "/admin") => html(&mut stream, ADMIN_HTML),
         ("GET", "/app.css") => asset(&mut stream, APP_CSS.as_bytes(), "text/css; charset=utf-8"),
         ("GET", "/app.js") => asset(&mut stream, APP_JS.as_bytes(), "text/javascript; charset=utf-8"),
         // 背景板：GPT 生成后压成 JPEG，80KB 左右；随二进制走，不依赖外部 CDN。

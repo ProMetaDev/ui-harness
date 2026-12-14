@@ -13,7 +13,7 @@
     <nav class="topnav" aria-label="主导航"><button class="active">工作台</button><button id="navRecord">记录</button></nav>
     <button class="project" id="projectBtn" aria-label="项目"><span class="dot done"></span><span class="repo" id="projectName">工作区</span><span class="branch" id="projectBranch">/ main</span></button>
     <span class="spacer"></span>
-    <a class="btn ghost" href="/" title="完整审计界面" style="text-decoration:none">高级界面</a>
+    <a class="btn ghost" href="/advanced" title="完整审计界面" style="text-decoration:none">高级界面</a>
     <div class="avatar">UI</div>
   </header>
 
@@ -124,7 +124,8 @@
             </div>
             <div class="record-actions">
               <a class="btn" href="/snapshot" target="_blank" rel="noopener">HTML 快照</a>
-              <a class="btn" href="/" target="_blank" rel="noopener">高级审计界面</a>
+              <button class="btn" type="button" id="exportRecord">导出 JSON</button>
+              <a class="btn" href="/advanced" target="_blank" rel="noopener">高级审计界面</a>
             </div>
           </section>
           <section class="record-panel">

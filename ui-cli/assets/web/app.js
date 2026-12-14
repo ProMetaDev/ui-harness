@@ -647,6 +647,19 @@
   $('#navRecord').onclick = openRecord;
   const recordBack = $('#recordBack');
   if (recordBack) recordBack.onclick = closeRecord;
+  const exportRecord = $('#exportRecord');
+  if (exportRecord) exportRecord.onclick = async () => {
+    try {
+      const d = await json('/api/audit/export');
+      const blob = new Blob([JSON.stringify(d, null, 2)], {type:'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ui-audit-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      toast('已导出执行记录');
+    } catch (e) { toast('导出失败：' + e.message); }
+  };
   const retryBtn = $('#retryBtn');
   if (retryBtn) retryBtn.onclick = () => {
     if (!state.lastTask) { toast('没有可重试的任务'); return; }

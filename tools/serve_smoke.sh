@@ -34,8 +34,10 @@ check() {
   if [ "$1" = "1" ]; then echo "PASS  $2"; else echo "FAIL  $2"; fail=1; fi
 }
 
-PAGE=$(curl -s "$BASE/")
-case "$PAGE" in *U:I*) check 1 'GET / 返回页面' ;; *) check 0 'GET / 返回页面' ;; esac
+APP=$(curl -s "$BASE/")
+case "$APP" in *Harness*) check 1 'GET / 返回用户页' ;; *) check 0 'GET / 返回用户页' ;; esac
+PAGE=$(curl -s "$BASE/advanced")
+case "$PAGE" in *U:I*) check 1 'GET /advanced 返回高级界面' ;; *) check 0 'GET /advanced 返回高级界面' ;; esac
 
 BG=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$BASE/bg/dark.jpg")
 case "$BG" in "200 image/jpeg"*) check 1 'GET /bg/dark.jpg' ;; *) check 0 "GET /bg/dark.jpg ($BG)" ;; esac
