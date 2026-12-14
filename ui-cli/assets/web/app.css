@@ -4076,3 +4076,56 @@ body { font-kerning: normal; }
 .review-file .a, .review-hunk .a { display: block; color: #1e6b43; background: #f2f9f4; }
 .review-file .d, .review-hunk .d { display: block; color: #9b3a34; background: #fcf1f0; }
 .review-hunk .hunk-lines span { display: block; white-space: pre; }
+
+/* Phase 2: Ledger empty state and record view. */
+.workbench[hidden], .record-view[hidden] { display: none !important; }
+.record-view { flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
+.record-inner { max-width: 1060px; margin: 0 auto; padding: 30px 28px 60px; }
+.record-top .btn { margin-bottom: 18px; }
+.record-top h1 { font-size: 26px; letter-spacing: -.02em; margin: 4px 0 6px; }
+.record-desc { color: var(--muted); margin: 0 0 22px; font-size: 13px; }
+.record-grid { display: grid; grid-template-columns: minmax(0,1fr) 286px; gap: 18px; align-items: start; }
+.record-main { display: flex; flex-direction: column; gap: 16px; }
+.record-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.record-panel .panel-head { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); background: var(--panel-soft); }
+.record-panel .panel-head b { font-size: 12px; }
+.record-run-id { margin-left: auto; font: 11px ui-monospace, monospace; color: var(--muted); }
+.record-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-bottom: 1px solid var(--line); }
+.record-stats > div { padding: 14px; border-right: 1px solid var(--line); }
+.record-stats > div:last-child { border-right: 0; }
+.record-stats span { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+.record-stats b { font-size: 18px; letter-spacing: -.02em; }
+.record-actions { display: flex; gap: 7px; padding: 12px 14px; }
+.record-events { max-height: 520px; overflow: auto; padding: 2px 14px 8px; }
+.record-event { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.record-event:last-child { border-bottom: 0; }
+.record-event .t { color: var(--faint); font: 10.5px ui-monospace, monospace; white-space: nowrap; padding-top: 2px; width: 62px; flex: 0 0 auto; }
+.record-event .kind { color: var(--accent-ink); font: 10.5px ui-monospace, monospace; width: 80px; flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis; padding-top: 2px; }
+.record-event .what { min-width: 0; font-size: 12px; line-height: 1.5; }
+.record-event .what span { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; overflow-wrap: anywhere; }
+.record-side { display: flex; flex-direction: column; gap: 12px; }
+.record-card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 13px; }
+.record-card-accent { border-top: 2px solid var(--accent); }
+.record-card-title { color: var(--muted); font-size: 11px; margin-bottom: 5px; display: flex; align-items: center; gap: 6px; }
+.record-card b { display: block; font-size: 13px; margin-bottom: 3px; }
+.record-card b.mono { font: 11px ui-monospace, monospace; overflow-wrap: anywhere; }
+.record-card p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+
+.welcome { max-width: 620px; margin: 10vh auto 0; padding: 0 4px; }
+.welcome-kicker { color: var(--accent); font: 11px ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 12px; }
+.welcome h2 { font-size: 24px; letter-spacing: -.02em; margin: 0 0 8px; }
+.welcome p { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+.welcome-steps { display: flex; gap: 12px; flex-wrap: wrap; padding: 11px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.welcome-steps span { display: inline-flex; align-items: center; gap: 6px; }
+.welcome-steps b { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--ink); font-size: 10px; }
+.welcome-prompts { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 16px; }
+.welcome-prompts button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 7px 10px; font-size: 11.5px; cursor: pointer; text-align: left; }
+.welcome-prompts button:hover { border-color: var(--accent); color: var(--accent-ink); }
+@media (max-width: 900px) {
+  .record-grid { grid-template-columns: 1fr; }
+  .record-side { order: -1; }
+  .record-inner { padding: 20px 16px 40px; }
+  .record-stats { grid-template-columns: repeat(2, 1fr); }
+  .record-stats > div:nth-child(2) { border-right: 0; }
+  .record-stats > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+}

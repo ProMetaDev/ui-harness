@@ -17,7 +17,7 @@
     <div class="avatar">UI</div>
   </header>
 
-  <div class="workbench">
+  <div class="workbench" id="workbench">
     <aside class="left" aria-label="工作区">
       <div class="side-section">
         <div class="side-label">工作区</div>
@@ -51,7 +51,26 @@
           <span class="param-hint">权限下一轮生效；其余由启动参数决定</span>
         </div>
       </div>
-      <div class="chat" id="chat"><div class="chat-inner" id="messages"><div class="msg"><div class="body"><p style="color:var(--muted)">正在连接…</p></div></div></div></div>
+      <div class="chat" id="chat">
+        <div class="chat-inner">
+          <div class="welcome" id="welcome" hidden>
+            <div class="welcome-kicker">开始使用</div>
+            <h2>从一个具体任务开始</h2>
+            <p>Agent 会先读取相关文件，再提出修改；完成后由你审阅。</p>
+            <div class="welcome-steps">
+              <span><b>1</b> 描述任务</span>
+              <span><b>2</b> 看执行过程</span>
+              <span><b>3</b> 审阅修改</span>
+            </div>
+            <div class="welcome-prompts">
+              <button type="button" data-prompt="把 README 的安装步骤补全，只改文档。">补全安装步骤</button>
+              <button type="button" data-prompt="解释这个仓库的结构和主要入口。">解释仓库结构</button>
+              <button type="button" data-prompt="检查最近修改带来的测试风险。">检查测试风险</button>
+            </div>
+          </div>
+          <div id="messages"></div>
+        </div>
+      </div>
       <div class="composer-wrap">
         <div class="composer">
           <textarea id="input" aria-label="输入任务" placeholder="描述你想让 Agent 完成的事，例如：把 README 的安装步骤补全"></textarea>
@@ -80,6 +99,54 @@
       </div>
     </aside>
   </div>
+
+  <section class="record-view" id="recordView" hidden aria-label="执行记录">
+    <div class="record-inner">
+      <div class="record-top">
+        <button class="btn ghost" id="recordBack">← 返回工作台</button>
+        <div class="eyebrow">执行记录 / 当前任务</div>
+        <h1 id="recordTitle">执行记录</h1>
+        <p class="record-desc">这是任务的可验证轨迹。证据在右侧，事件按时间顺序展开。</p>
+      </div>
+      <div class="record-grid">
+        <div class="record-main">
+          <section class="record-panel">
+            <div class="panel-head"><b>本次执行</b><span class="count" id="recordState">—</span><span class="right record-run-id" id="recordRunId"></span></div>
+            <div class="record-stats">
+              <div><span>修改文件</span><b id="recordFiles">—</b></div>
+              <div><span>行变更</span><b id="recordLines">—</b></div>
+              <div><span>步骤</span><b id="recordSteps">—</b></div>
+              <div><span>审计事件</span><b id="recordEventsCount">—</b></div>
+            </div>
+            <div class="record-actions">
+              <a class="btn" href="/snapshot" target="_blank" rel="noopener">HTML 快照</a>
+              <a class="btn" href="/" target="_blank" rel="noopener">高级审计界面</a>
+            </div>
+          </section>
+          <section class="record-panel">
+            <div class="panel-head"><b>事件时间线</b><span class="count">按发生顺序</span></div>
+            <div class="record-events" id="recordEvents"></div>
+          </section>
+        </div>
+        <aside class="record-side">
+          <div class="record-card record-card-accent">
+            <div class="record-card-title"><span class="dot done"></span>哈希链</div>
+            <b id="recordChain">已验证</b>
+            <p id="recordChainDesc">事件序号连续，没有未完成的 turn。</p>
+          </div>
+          <div class="record-card">
+            <div class="record-card-title">Checkpoint</div>
+            <b class="mono" id="recordCheckpoint">—</b>
+            <p>审阅修改时回到这个基线。</p>
+          </div>
+          <div class="record-card">
+            <div class="record-card-title">如何阅读这份记录</div>
+            <p>事件只记录发生了什么；语义正确性仍由 diff、测试和人的判断负责。</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
 </div>
 
 <div class="toast" id="toast"></div>

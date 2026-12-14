@@ -51,6 +51,9 @@
       $('#modelSel').appendChild(opt);
       renderTools(meta.tools || []);
       renderTasks();
+      const jstep = (ready.steps || []).find((s) => s.id === 'journal');
+      state.chainOk = !!(jstep && /链完整/.test(jstep.detail || ''));
+      if (!state.messageCount) { showWelcome(); updateFlow({type:'idle'}); }
       await loadTree('');
     } catch (e) {
       addSystem('无法读取工作区：' + e.message);
@@ -142,14 +145,22 @@
   async function switchSession(name) {
     try {
       await json('/api/session', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({name})});
-      state.seq = 0; state.messagesClear = true; $('#messages').textContent = '';
+      state.seq = 0; state.messageCount = 0; state.messagesClear = true; $('#messages').textContent = '';
+      showWelcome();
       if (es) es.close();
       connect();
     } catch (e) { toast('切换任务失败：' + e.message); }
   }
 
   /* ---------- messages ---------- */
+  function showWelcome() {
+    const w = $('#welcome'); if (w) w.hidden = false;
+  }
+  function hideWelcome() {
+    const w = $('#welcome'); if (w) w.hidden = true;
+  }
   function addMessage(role, text, meta) {
+    hideWelcome();
     const box = $('#messages'); if (!box) return null;
     const msg = document.createElement('div'); msg.className = 'msg ' + (role === 'user' ? 'user' : 'agent');
     const ava = document.createElement('div'); ava.className = 'ava'; ava.textContent = role === 'user' ? '你' : 'AI';
@@ -167,6 +178,7 @@
     return msg;
   }
   function addSystem(text) {
+    hideWelcome();
     const box = $('#messages'); if (!box) return;
     const msg = document.createElement('div'); msg.className = 'msg agent';
     const ava = document.createElement('div'); ava.className = 'ava'; ava.textContent = '·';
@@ -176,6 +188,7 @@
     scrollBottom();
   }
   function addTool(name, detail) {
+    hideWelcome();
     const box = $('#messages'); if (!box) return;
     const msg = document.createElement('div'); msg.className = 'msg agent';
     const body = document.createElement('div'); body.className = 'body';
@@ -344,6 +357,70 @@
       } catch (e) { toast('撤销失败：' + e.message); }
     };
   }
+  async function openRecord() {
+    await refreshRun();
+    const wb = $('#workbench'), rv = $('#recordView');
+    if (!rv) return;
+    wb.hidden = true; rv.hidden = false;
+    renderRecord();
+    rv.scrollTop = 0;
+  }
+  function closeRecord() {
+    const wb = $('#workbench'), rv = $('#recordView');
+    if (!wb || !rv) return;
+    rv.hidden = true; wb.hidden = false;
+  }
+  function eventSummary(ev) {
+    if (ev.type === 'user') return ev.text || '';
+    if (ev.type === 'assistant') return ev.text || '';
+    if (ev.type === 'tool') return (ev.name || 'tool') + (ev.detail ? ' · ' + ev.detail : '');
+    if (ev.type === 'turn') return 'turn 结束：' + (ev.reason || 'done');
+    if (ev.type === 'approval') return '等待批准：' + (ev.tool || '');
+    if (ev.type === 'error') return ev.message || '错误';
+    return '';
+  }
+  function renderRecord() {
+    const changes = (state.changes && state.changes.changes) || [];
+    let add = 0, del = 0;
+    changes.forEach((c) => { const n = countPatch(c.patch); add += n[0]; del += n[1]; });
+    const doneSteps = $$('.flow-node.done').length + ($$('.flow-node.active').length ? 1 : 0);
+    $('#recordState').textContent = state.busy ? '运行中' : '当前任务';
+    $('#recordFiles').textContent = changes.length || '—';
+    $('#recordLines').textContent = changes.length ? '+' + add + ' −' + del : '—';
+    $('#recordSteps').textContent = doneSteps ? doneSteps + ' / 5' : '—';
+    $('#recordEventsCount').textContent = state.eventLog.length;
+    $('#recordCheckpoint').textContent = state.checkpoint || '—';
+    $('#recordRunId').textContent = state.checkpoint ? 'RUN ' + state.checkpoint.slice(-10) : '';
+    $('#recordChain').textContent = state.chainOk ? '已验证' : '待首次校验';
+    $('#recordChainDesc').textContent = state.chainOk
+      ? '事件序号连续，没有未完成的 turn。'
+      : '执行后由服务端校验 hash chain；当前尚未读取到校验结果。';
+    const box = $('#recordEvents'); box.textContent = '';
+    const rows = state.eventLog.slice(-80);
+    if (!rows.length) {
+      const empty = document.createElement('div'); empty.className = 'record-event';
+      const w = document.createElement('div'); w.className = 'what'; w.textContent = '还没有执行事件。';
+      empty.appendChild(w); box.appendChild(empty); return;
+    }
+    const labels = {
+      user:'你', assistant:'Agent', tool:'工具', turn:'结束', approval:'审批',
+      approved:'批准', error:'错误', snapshot:'上下文', budget:'预算', review:'审阅'
+    };
+    rows.forEach((ev) => {
+      const row = document.createElement('div'); row.className = 'record-event';
+      const t = document.createElement('span'); t.className = 't'; t.textContent = fmtTime(ev.ts);
+      const k = document.createElement('span'); k.className = 'kind'; k.textContent = labels[ev.type] || ev.type;
+      const what = document.createElement('div'); what.className = 'what';
+      const main = document.createElement('span'); main.style.color = 'var(--ink)';
+      const summary = eventSummary(ev);
+      main.textContent = summary.length > 180 ? summary.slice(0, 180) + '…' : (summary || ev.type);
+      what.appendChild(main);
+      if (ev.type === 'assistant' && (ev.text || '').length > 180) {
+        const more = document.createElement('span'); more.textContent = ev.text; what.appendChild(more);
+      }
+      row.appendChild(t); row.appendChild(k); row.appendChild(what); box.appendChild(row);
+    });
+  }
   function openAudit() {
     const body = $('#modalBody'); body.textContent = '';
     const head = document.createElement('div');
@@ -420,7 +497,7 @@
       case 'events-dropped':
         addSystem('事件窗口已向前移动，部分日志未显示。'); break;
       case 'session-switched':
-        $('#messages').textContent = ''; state.seq = 0; break;
+        $('#messages').textContent = ''; state.seq = 0; state.messageCount = 0; showWelcome(); break;
       default:
         break;
     }
@@ -439,12 +516,13 @@
     ];
     const icons = {understand:'✓', plan:'✓', edit:'✎', verify:'✓', review:'▤'};
     flow.textContent = '';
-    let active = 'understand';
+    let active = ev.type === 'idle' ? '' : 'understand';
     if (ev.type === 'tool' && /edit|write|patch/i.test(ev.name || '')) active = 'edit';
     if (ev.type === 'tool' && /shell|test|verify/i.test(ev.name || '')) active = 'verify';
     if (ev.type === 'turn') active = 'review';
+    const activeIdx = active ? steps.findIndex((x) => x[0] === active) : -1;
     steps.forEach(([id, label, sub], i) => {
-      const status = ev.type === 'turn' ? 'done' : (i < steps.findIndex((x) => x[0] === active) ? 'done' : (i === steps.findIndex((x) => x[0] === active) ? 'active' : 'pending'));
+      const status = ev.type === 'turn' ? 'done' : (activeIdx < 0 ? 'pending' : (i < activeIdx ? 'done' : (i === activeIdx ? 'active' : 'pending')));
       const node = document.createElement('button'); node.className = 'flow-node ' + status;
       node.title = '这一步对应一段执行记录';
       const icon = document.createElement('span'); icon.className = 'node-icon'; icon.textContent = icons[id];
@@ -454,7 +532,7 @@
       text.appendChild(b); text.appendChild(s);
       const st = document.createElement('span'); st.className = 'node-state'; st.textContent = status === 'done' ? '完成' : status === 'active' ? '进行中' : '等待';
       node.appendChild(icon); node.appendChild(text); node.appendChild(st);
-      node.addEventListener('click', openAudit);
+      node.addEventListener('click', openRecord);
       flow.appendChild(node);
       if (i < steps.length - 1) {
         const c = document.createElement('div'); c.className = 'flow-connector ' + (status === 'done' ? 'done' : '');
@@ -492,12 +570,24 @@
   $('#send').onclick = send;
   $('#stopBtn').onclick = stop;
   $('#reviewBtn').onclick = () => { if (state.changes) openReview(); else { refreshRun().then(openReview); } };
-  $('#auditBtn').onclick = openAudit;
-  $('#navRecord').onclick = openAudit;
+  $('#auditBtn').onclick = openRecord;
+  $('#navRecord').onclick = openRecord;
+  const recordBack = $('#recordBack');
+  if (recordBack) recordBack.onclick = closeRecord;
+  $$('.welcome-prompts button').forEach((b) => b.addEventListener('click', () => {
+    const input = $('#input'); if (!input) return;
+    input.value = b.dataset.prompt || ''; input.focus();
+    b.blur();
+  }));
   $('#closeModal').onclick = closeModal;
   $('#overlay').onclick = (e) => { if (e.target === $('#overlay')) closeModal(); };
   $('#input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#overlay').hidden) closeModal(); });
   setBusy(false);
-  loadMeta().then(() => { connect(); refreshRun(); });
+  loadMeta().then(() => {
+    connect();
+    refreshRun();
+    if (new URLSearchParams(location.search).get('record') === '1') setTimeout(openRecord, 700);
+    if (new URLSearchParams(location.search).get('review') === '1') setTimeout(() => { refreshRun().then(openReview); }, 900);
+  });
 })();
