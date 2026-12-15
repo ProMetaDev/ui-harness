@@ -671,6 +671,24 @@
       toast('已导出执行记录');
     } catch (e) { toast('导出失败：' + e.message); }
   };
+  const verifyRecord = $('#verifyRecord');
+  if (verifyRecord) verifyRecord.onclick = async () => {
+    try {
+      const d = await json('/api/verify');
+      const chain = $('#recordChain'), desc = $('#recordChainDesc');
+      if (d.ok) {
+        if (chain) chain.textContent = '已验证';
+        if (desc) desc.textContent = d.events + ' 个事件 · 序号 ' + d.firstSeq + '..' + d.lastSeq + ' · 未完成 turn=false';
+        toast('哈希链与未完成调用检查通过');
+      } else {
+        if (chain) chain.textContent = '需要处理';
+        let why = '存在未完成 turn 或工具调用';
+        if (d.corrupt) why = '日志损坏：' + d.corrupt.reason;
+        if (desc) desc.textContent = why;
+        toast('校验未通过');
+      }
+    } catch (e) { toast('校验失败：' + e.message); }
+  };
   const retryBtn = $('#retryBtn');
   if (retryBtn) retryBtn.onclick = () => {
     if (!state.lastTask) { toast('没有可重试的任务'); return; }

@@ -3367,6 +3367,55 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
         }
         ("GET", "/api/metrics") => text_response(&mut stream, &metrics_text(&hub)),
         ("GET", "/api/runview") => json_response(&mut stream, &run_view(&hub).to_compact()),
+        ("GET", "/api/verify") => {
+            let session = hub_lock(&hub.session).clone();
+            let path = session_file(&hub.workspace, &session);
+            let report = match ui_core::stream_verify::verify_stream(&path) {
+                Ok(r) => r,
+                Err(e) => {
+                    return json_response_status(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        &Json::obj(vec![
+                            ("ok", Json::Bool(false)),
+                            ("error", Json::from(e.to_string())),
+                        ])
+                        .to_compact(),
+                    )
+                }
+            };
+            let corrupt = match &report.corrupt {
+                Some(c) => Json::obj(vec![
+                    ("seq", c.seq.map(Json::from).unwrap_or(Json::Null)),
+                    ("reason", Json::from(c.reason.as_str())),
+                    ("torn", Json::Bool(c.torn)),
+                ]),
+                None => Json::Null,
+            };
+            let out = Json::obj(vec![
+                (
+                    "ok",
+                    Json::Bool(
+                        report.corrupt.as_ref().map(|c| c.torn).unwrap_or(true)
+                            && report.open_turn.is_none()
+                            && report.open_tools.is_empty(),
+                    ),
+                ),
+                ("events", Json::from(report.events)),
+                ("turns", Json::from(report.turns)),
+                ("toolStarts", Json::from(report.tool_starts)),
+                ("firstSeq", Json::from(report.first_seq)),
+                ("lastSeq", Json::from(report.last_seq)),
+                ("openTurn", report.open_turn.map(Json::from).unwrap_or(Json::Null)),
+                (
+                    "openTools",
+                    Json::Arr(report.open_tools.iter().map(|s| Json::from(s.as_str())).collect()),
+                ),
+                ("corrupt", corrupt),
+                ("path", Json::from(path.to_string_lossy().as_ref())),
+            ]);
+            json_response(&mut stream, &out.to_compact())
+        }
         ("GET", "/api/state") => {
             // 页面刷新后要靠这三样把按钮恢复成真相：在跑哪个、排队有哪些、
             // 哪一张审批卡还等着人点。
