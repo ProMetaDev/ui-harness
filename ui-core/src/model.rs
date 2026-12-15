@@ -121,7 +121,7 @@ impl Model for FusedModel {
         if !self.planned {
             let mut planning = compact_planning_snapshot(snapshot);
             planning.text.push_str(
-                "\n\n[FUSION PLANNER]\n你是规划者，不要调用工具。请针对上面的任务给出简短、可执行的计划：目标、步骤、涉及文件、验收条件。只输出计划正文。\n[/FUSION PLANNER]\n",
+                "\n\n[FUSION PLANNER]\n你是规划者，不要调用工具。请针对上面的任务给出简短、可执行的计划：目标、步骤、涉及文件、验收条件。只输出计划正文，不要粘贴完整实现代码。\n[/FUSION PLANNER]\n",
             );
             let response = self.planner.respond(&planning, None, cancel)?;
             self.plan = response.content.trim().to_string();
@@ -133,19 +133,22 @@ impl Model for FusedModel {
         }
         let mut executing = snapshot.clone();
         executing.text.push_str(&format!(
-            "\n\n[FUSION PLAN]\n{}\n[/FUSION PLAN]\n请按这个计划执行；如果计划不可行，先说明原因，不要静默偏离。\n",
+            "\n\n[FUSION PLAN]\n{}\n[/FUSION PLAN]\n你是执行者。请按这个计划执行；如果计划不可行，先说明原因，不要静默偏离。\n[EXECUTION RULE]\n必须通过工具真正修改文件并运行验证。在最后一次工具调用成功之前，不要输出最终总结。最终回复只写简短的验收总结，禁止直接粘贴实现代码作为交付，禁止在未 fs_write 时声称完成。\n[/EXECUTION RULE]\n",
             self.plan
         ));
         let mut response = self.executor.respond(&executing, repair, cancel)?;
-        if self.planning_usage.is_some() || response.usage_tokens.is_some() {
-            // 计划与执行分别记录，便于按模型单价算真实成本。
-            let planner_usage = self.planning_usage.unwrap_or(0);
+        // Planner usage belongs to the first executor response only; repeating
+        // it on every later step would double-count both tokens and cost.
+        let planner_usage = self.planning_usage.take().unwrap_or(0);
+        if planner_usage > 0 || response.usage_tokens.is_some() {
             let executor_usage = response.usage_tokens.unwrap_or(0);
             response.usage_tokens = Some(planner_usage + executor_usage);
-            response.usage_by_role = Some(vec![
-                ("planner".to_string(), planner_usage),
-                ("executor".to_string(), executor_usage),
-            ]);
+            let mut roles = Vec::new();
+            if planner_usage > 0 {
+                roles.push(("planner".to_string(), planner_usage));
+            }
+            roles.push(("executor".to_string(), executor_usage));
+            response.usage_by_role = Some(roles);
         }
         Ok(response)
     }

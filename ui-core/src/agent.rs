@@ -1698,6 +1698,7 @@ impl Agent {
         let mut total_usage = 0u64;
         let mut usage_seen = false;
         let mut estimated = snapshot.tokens as u64;
+        let mut role_usage: Vec<(String, u64)> = Vec::new();
         loop {
             let response = match self.model.respond_stream(
                 snapshot,
@@ -1718,6 +1719,17 @@ impl Agent {
             if let Some(usage) = response.usage_tokens {
                 total_usage = total_usage.saturating_add(usage);
                 usage_seen = true;
+            }
+            // 协议修复会重试；角色用量也要跨尝试累加，否则失败尝试里的
+            // planner/executor 成本会从 usageByRole 中消失。
+            if let Some(rows) = response.usage_by_role.as_ref() {
+                for (role, tokens) in rows {
+                    if let Some((_, total)) = role_usage.iter_mut().find(|(r, _)| r == role) {
+                        *total = total.saturating_add(*tokens);
+                    } else {
+                        role_usage.push((role.clone(), *tokens));
+                    }
+                }
             }
 
             let broken: Vec<&ToolCall> = response
@@ -1763,12 +1775,12 @@ impl Agent {
             }
 
             if broken.is_empty() {
-                return Ok(self.finish_model_response(
-                    response,
-                    total_usage,
-                    usage_seen,
-                    estimated,
-                ));
+                let mut out =
+                    self.finish_model_response(response, total_usage, usage_seen, estimated);
+                if !role_usage.is_empty() {
+                    out.usage_by_role = Some(role_usage);
+                }
+                return Ok(out);
             }
 
             let error = broken[0].parse_error.clone().unwrap_or_default();
