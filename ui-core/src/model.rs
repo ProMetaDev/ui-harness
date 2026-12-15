@@ -72,9 +72,12 @@ pub trait Model {
 pub struct FusedModel {
     planner: Box<dyn Model + Send>,
     executor: Box<dyn Model + Send>,
+    reviewer: Option<Box<dyn Model + Send>>,
     planned: bool,
     plan: String,
     planning_usage: Option<u64>,
+    reviews: u8,
+    revisions: u8,
 }
 
 impl FusedModel {
@@ -82,11 +85,28 @@ impl FusedModel {
         FusedModel {
             planner,
             executor,
+            reviewer: None,
             planned: false,
             plan: String::new(),
             planning_usage: None,
+            reviews: 0,
+            revisions: 0,
         }
     }
+
+    /// 可选的审阅器；没有它时保持 planner + executor 的最小行为。
+    pub fn with_reviewer(mut self, reviewer: Box<dyn Model + Send>) -> Self {
+        self.reviewer = Some(reviewer);
+        self
+    }
+}
+
+fn review_passed(text: &str) -> bool {
+    let text = text.trim().to_ascii_lowercase();
+    text.starts_with("pass")
+        || text.starts_with("通过")
+        || text.starts_with("ok")
+        || text.starts_with("approve")
 }
 
 /// Planner 不需要全部工具正文和历史里的工具原文；只保留任务边界、
@@ -139,15 +159,67 @@ impl Model for FusedModel {
         let mut response = self.executor.respond(&executing, repair, cancel)?;
         // Planner usage belongs to the first executor response only; repeating
         // it on every later step would double-count both tokens and cost.
-        let planner_usage = self.planning_usage.take().unwrap_or(0);
-        if planner_usage > 0 || response.usage_tokens.is_some() {
-            let executor_usage = response.usage_tokens.unwrap_or(0);
-            response.usage_tokens = Some(planner_usage + executor_usage);
+        let mut planner_usage = self.planning_usage.take().unwrap_or(0);
+        let mut executor_usage = response.usage_tokens.unwrap_or(0);
+        let mut reviewer_usage = 0u64;
+
+        // 只有在 executor 真正给出最终答复、且不是协议错误时才审阅。
+        // 审阅失败时让 planner 修订一次计划，再执行一次；这是廉价的升级路径。
+        if self.reviewer.is_some()
+            && response.tool_calls.is_empty()
+            && response.protocol_error.is_none()
+            && self.reviews == 0
+        {
+            self.reviews += 1;
+            let plan = self.plan.clone();
+            let mut review_snapshot = snapshot.clone();
+            review_snapshot.text.push_str(&format!(
+                "\n\n[FUSION PLAN]\n{}\n[/FUSION PLAN]\n[EXECUTOR FINAL]\n{}\n[/EXECUTOR FINAL]\n[REVIEWER]\n你是审阅者，不要调用工具。检查执行者是否真的完成任务并留下可验证结果；直接返回代码文本不等于写文件。只输出 PASS，或 FAIL: 原因。\n[/REVIEWER]\n",
+                plan, response.content
+            ));
+            let reviewer = self.reviewer.as_mut().unwrap();
+            let review = reviewer.respond(&review_snapshot, None, cancel)?;
+            reviewer_usage = reviewer_usage.saturating_add(review.usage_tokens.unwrap_or(0));
+            if !review_passed(&review.content) && self.revisions == 0 {
+                self.revisions += 1;
+                let mut replanning = compact_planning_snapshot(snapshot);
+                replanning.text.push_str(&format!(
+                    "\n\n[PREVIOUS PLAN]\n{}\n[/PREVIOUS PLAN]\n[REVIEW]\n{}\n[/REVIEW]\n请根据审阅意见修订计划，只输出计划正文，不要调用工具。\n",
+                    plan, review.content
+                ));
+                let replanned = self.planner.respond(&replanning, None, cancel)?;
+                planner_usage =
+                    planner_usage.saturating_add(replanned.usage_tokens.unwrap_or(0));
+                let new_plan = replanned.content.trim().to_string();
+                if !new_plan.is_empty() {
+                    self.plan = new_plan;
+                    let mut retry = snapshot.clone();
+                    retry.text.push_str(&format!(
+                        "\n\n[FUSION PLAN]\n{}\n[/FUSION PLAN]\n你是执行者。请严格按修订后的计划执行；必须用工具真正修改文件并验证，最终只给简短验收总结。\n",
+                        self.plan
+                    ));
+                    response = self.executor.respond(&retry, repair, cancel)?;
+                    executor_usage =
+                        executor_usage.saturating_add(response.usage_tokens.unwrap_or(0));
+                }
+            }
+        }
+
+        let total = planner_usage
+            .saturating_add(executor_usage)
+            .saturating_add(reviewer_usage);
+        if total > 0 {
+            response.usage_tokens = Some(total);
             let mut roles = Vec::new();
             if planner_usage > 0 {
                 roles.push(("planner".to_string(), planner_usage));
             }
-            roles.push(("executor".to_string(), executor_usage));
+            if executor_usage > 0 {
+                roles.push(("executor".to_string(), executor_usage));
+            }
+            if reviewer_usage > 0 {
+                roles.push(("reviewer".to_string(), reviewer_usage));
+            }
             response.usage_by_role = Some(roles);
         }
         Ok(response)
