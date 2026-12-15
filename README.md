@@ -98,6 +98,18 @@ cargo build --release -p ui-cli
 
 完整说明：[docs/63-install.md](docs/63-install.md)
 
+## 首次使用
+
+```bash
+cd your-project
+ui setup --workspace .
+ui serve --workspace .
+```
+
+`ui setup` 会生成 `.ui/providers.json`，之后不需要再记 `UI_MODEL_CMD`。
+
+完整说明：[docs/65-first-run.md](docs/65-first-run.md)
+
 ## 30 秒上手
 
 想先**看效果**再决定要不要装？不用 Rust、不用模型，30 秒：

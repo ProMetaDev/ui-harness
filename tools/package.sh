@@ -18,6 +18,8 @@ mkdir -p "$DIST/$PKG"
 cp "$TARGET_DIR/release/ui" "$DIST/$PKG/ui"
 cp README.md "$DIST/$PKG/README.md"
 cp docs/quickstart.md "$DIST/$PKG/quickstart.md"
+mkdir -p "$DIST/$PKG/tools"
+cp tools/chat_compat.mjs "$DIST/$PKG/tools/chat_compat.mjs"
 chmod +x "$DIST/$PKG/ui"
 
 tar -C "$DIST" -czf "$DIST/$PKG.tar.gz" "$PKG"
