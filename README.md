@@ -7,17 +7,21 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ---
 
-> **当前版本 0.5.0：用户工作台。**
+> **当前版本 0.5.1：首次使用向导。**
 > 0.4.0 新增 `ui run --require-write`，并收紧了编辑闭环与评测口径；
 > 0.4.1 修复 `grep(path=<单个文件>)` 命中被静默丢弃的缺陷（见 [docs/61](docs/61-v0.4.1.md)）。
 > 0.4.2 修复 `ui run --help` / `ui verify --help` 被当成真实调用的问题（见 [docs/62](docs/62-v0.4.2.md)）。
 > 0.5.0 将 `/` 切换到用户工作台，旧控制台保留在 `/advanced`（见 [docs/64](docs/64-v0.5.0.md)）。
-> 最近公开 tag：`v0.4.2`；0.5.0 待发。
+> 0.5.1 新增 `ui setup` 首次使用向导，并把 `tools/chat_compat.mjs` 打进发布包（见 [docs/65](docs/65-first-run.md)）。
+> 最近公开 tag：`v0.5.0`；0.5.1 待发。
 > 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
 > 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
 
 ## 当前状态（2026-12-15）
 
+- **0.5.1**：`ui setup --workspace .` 首次使用向导；`ui serve` 自动使用
+  `.ui/providers.json` 的默认 provider；发布包自带 `tools/chat_compat.mjs`；
+  `ui setup` 的密钥配置文件权限为 0600。见 [docs/65](docs/65-first-run.md)。
 - **0.5.0**：`/` 默认进入用户工作台，旧控制台保留 `/advanced`；
   Ledger 视觉、逐 hunk 审阅、记录页、RunView、按轮最大步数、实验性 `--fusion`。
   见 [docs/64](docs/64-v0.5.0.md)。
