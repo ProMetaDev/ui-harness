@@ -78,6 +78,7 @@ pub struct FusedModel {
     planning_usage: Option<u64>,
     reviews: u8,
     revisions: u8,
+    escalated: bool,
 }
 
 impl FusedModel {
@@ -91,6 +92,7 @@ impl FusedModel {
             planning_usage: None,
             reviews: 0,
             revisions: 0,
+            escalated: false,
         }
     }
 
@@ -156,12 +158,55 @@ impl Model for FusedModel {
             "\n\n[FUSION PLAN]\n{}\n[/FUSION PLAN]\n你是执行者。请按这个计划执行；如果计划不可行，先说明原因，不要静默偏离。\n[EXECUTION RULE]\n必须通过工具真正修改文件并运行验证。在最后一次工具调用成功之前，不要输出最终总结。最终回复只写简短的验收总结，禁止直接粘贴实现代码作为交付，禁止在未 fs_write 时声称完成。\n[/EXECUTION RULE]\n",
             self.plan
         ));
-        let mut response = self.executor.respond(&executing, repair, cancel)?;
         // Planner usage belongs to the first executor response only; repeating
         // it on every later step would double-count both tokens and cost.
         let mut planner_usage = self.planning_usage.take().unwrap_or(0);
-        let mut executor_usage = response.usage_tokens.unwrap_or(0);
+        let mut executor_usage = 0u64;
+        let mut response = if self.escalated {
+            // 已升级：后续每一步都由 planner 作为执行者接管，不能回到坏掉的 executor。
+            let mut escalation = executing.clone();
+            escalation.text.push_str(
+                "\n[FUSION ESCALATION]\nexecutor 已升级失败，你现在是执行者；必须继续用工具完成任务，最终只给简短验收总结。\n",
+            );
+            let fallback = self.planner.respond(&escalation, repair, cancel)?;
+            planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
+            fallback
+        } else {
+            match self.executor.respond(&executing, repair, cancel) {
+                Ok(r) => {
+                    executor_usage = r.usage_tokens.unwrap_or(0);
+                    r
+                }
+                Err(e) if !self.escalated => {
+                    // 子进程直接拒绝/解析失败也属于协议失败；让 planner 接管执行。
+                    self.escalated = true;
+                    let mut escalation = executing.clone();
+                    escalation.text.push_str(&format!(
+                        "\n[FUSION ESCALATION]\nexecutor 调用失败（{}）。你现在接管执行，仍按以下计划完成任务；必须使用工具修改/验证文件，最终只给简短验收总结。\n",
+                        e
+                    ));
+                    let fallback = self.planner.respond(&escalation, repair, cancel)?;
+                    planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
+                    fallback
+                }
+                Err(e) => return Err(e),
+            }
+        };
         let mut reviewer_usage = 0u64;
+
+        // 协议失败时不要再让 Agent 反复向同一个 executor 要 JSON；让前沿
+        // planner 作为执行者接管一次。成本记在 planner 角色上。
+        if response.protocol_error.is_some() && !self.escalated {
+            self.escalated = true;
+            let mut escalation = snapshot.clone();
+            escalation.text.push_str(&format!(
+                "\n\n[FUSION ESCALATION]\nexecutor 没有按协议返回工具调用。你现在接管执行，仍按以下计划完成任务；必须使用工具修改/验证文件，最终只给简短验收总结。\n[FUSION PLAN]\n{}\n[/FUSION PLAN]\n",
+                self.plan
+            ));
+            let fallback = self.planner.respond(&escalation, repair, cancel)?;
+            planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
+            response = fallback;
+        }
 
         // 只有在 executor 真正给出最终答复、且不是协议错误时才审阅。
         // 审阅失败时让 planner 修订一次计划，再执行一次；这是廉价的升级路径。
