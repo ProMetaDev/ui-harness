@@ -111,6 +111,8 @@ struct Hub {
     run_tools: Mutex<Option<Vec<String>>>,
     /// 下一轮的 provider 名称；None = 保持当前模型
     run_provider: Mutex<Option<String>>,
+    /// 下一轮是否强制至少一次成功写入；None = 保持启动参数
+    run_require_write: Mutex<Option<bool>>,
     /// 当前会话名
     session: Mutex<String>,
     /// 待切换的会话：worker 在下一轮开始前应用
@@ -1944,6 +1946,9 @@ pub fn serve(
                         agent.model = model;
                     }
                 }
+                if let Some(required) = *hub.run_require_write.lock().unwrap() {
+                    agent.require_write = required;
+                }
                 // run 边界由 worker 划：预算、工具序号、会话审批规则、取消令牌
                 // 全部换成这一份任务自己的，上一任务留下的东西一样带不过来。
                 agent.begin_run_with_cancel(Some(task.cancel.clone()));
@@ -3592,11 +3597,12 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
             let has_max = value.get("maxSteps").is_some();
             let has_tools = value.get("tools").is_some();
             let has_provider = value.get("provider").is_some();
-            if !has_max && !has_tools && !has_provider {
+            let has_require_write = value.get("requireWrite").is_some();
+            if !has_max && !has_tools && !has_provider && !has_require_write {
                 return json_response_status(
                     &mut stream,
                     "400 Bad Request",
-                    "{\"ok\":false,\"error\":\"expected maxSteps, tools and/or provider\"}",
+                    "{\"ok\":false,\"error\":\"expected maxSteps, tools, provider and/or requireWrite\"}",
                 );
             }
             if has_max {
@@ -3667,9 +3673,23 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                     *hub.run_provider.lock().unwrap() = Some(name.to_string());
                 }
             }
+            if has_require_write {
+                match value.get("requireWrite") {
+                    Some(Json::Null) => *hub.run_require_write.lock().unwrap() = None,
+                    Some(Json::Bool(v)) => *hub.run_require_write.lock().unwrap() = Some(*v),
+                    _ => {
+                        return json_response_status(
+                            &mut stream,
+                            "400 Bad Request",
+                            "{\"ok\":false,\"error\":\"requireWrite must be boolean or null\"}",
+                        )
+                    }
+                }
+            }
             let max = *hub.run_max_steps.lock().unwrap();
             let tools = hub.run_tools.lock().unwrap().clone();
             let provider = hub.run_provider.lock().unwrap().clone();
+            let require_write = *hub.run_require_write.lock().unwrap();
             json_response(
                 &mut stream,
                 &Json::obj(vec![
@@ -3683,6 +3703,10 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                     (
                         "maxSteps",
                         max.map(Json::from).unwrap_or(Json::Null),
+                    ),
+                    (
+                        "requireWrite",
+                        require_write.map(Json::Bool).unwrap_or(Json::Null),
                     ),
                     (
                         "tools",

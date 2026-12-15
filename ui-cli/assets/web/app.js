@@ -671,6 +671,15 @@
       } catch (e) { toast('设置失败：' + e.message); }
     });
   }
+  const requireWrite = $('#requireWrite');
+  if (requireWrite) {
+    requireWrite.addEventListener('change', async () => {
+      try {
+        await json('/api/runconfig', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({requireWrite: requireWrite.checked})});
+        toast('写入验收已' + (requireWrite.checked ? '开启' : '关闭') + '，下一轮生效');
+      } catch (e) { toast('设置失败：' + e.message); }
+    });
+  }
   const permSel = $('#permSel');
   if (permSel) {
     permSel.addEventListener('change', async () => {
