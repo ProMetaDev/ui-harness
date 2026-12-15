@@ -79,6 +79,8 @@ pub struct FusedModel {
     reviews: u8,
     revisions: u8,
     escalated: bool,
+    planner_tokens_total: u64,
+    max_planner_tokens: Option<u64>,
 }
 
 impl FusedModel {
@@ -93,7 +95,27 @@ impl FusedModel {
             reviews: 0,
             revisions: 0,
             escalated: false,
+            planner_tokens_total: 0,
+            max_planner_tokens: std::env::var("UI_FUSION_MAX_PLANNER_TOKENS")
+                .ok()
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .filter(|n| *n > 0),
         }
+    }
+
+    fn note_planner(&mut self, usage: Option<u64>) -> Result<(), String> {
+        self.planner_tokens_total = self
+            .planner_tokens_total
+            .saturating_add(usage.unwrap_or(0));
+        if let Some(max) = self.max_planner_tokens {
+            if self.planner_tokens_total > max {
+                return Err(format!(
+                    "fusion planner 预算超限：{} > {} tokens（UI_FUSION_MAX_PLANNER_TOKENS）",
+                    self.planner_tokens_total, max
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// 可选的审阅器；没有它时保持 planner + executor 的最小行为。
@@ -146,6 +168,7 @@ impl Model for FusedModel {
                 "\n\n[FUSION PLANNER]\n你是规划者，不要调用工具。请针对上面的任务给出简短、可执行的计划：目标、步骤、涉及文件、验收条件。只输出计划正文，不要粘贴完整实现代码。\n[/FUSION PLANNER]\n",
             );
             let response = self.planner.respond(&planning, None, cancel)?;
+            self.note_planner(response.usage_tokens)?;
             self.plan = response.content.trim().to_string();
             self.planning_usage = response.usage_tokens;
             self.planned = true;
@@ -169,6 +192,7 @@ impl Model for FusedModel {
                 "\n[FUSION ESCALATION]\nexecutor 已升级失败，你现在是执行者；必须继续用工具完成任务，最终只给简短验收总结。\n",
             );
             let fallback = self.planner.respond(&escalation, repair, cancel)?;
+            self.note_planner(fallback.usage_tokens)?;
             planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
             fallback
         } else {
@@ -186,6 +210,7 @@ impl Model for FusedModel {
                         e
                     ));
                     let fallback = self.planner.respond(&escalation, repair, cancel)?;
+                    self.note_planner(fallback.usage_tokens)?;
                     planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
                     fallback
                 }
@@ -204,6 +229,7 @@ impl Model for FusedModel {
                 self.plan
             ));
             let fallback = self.planner.respond(&escalation, repair, cancel)?;
+            self.note_planner(fallback.usage_tokens)?;
             planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
             response = fallback;
         }
@@ -233,6 +259,7 @@ impl Model for FusedModel {
                     plan, review.content
                 ));
                 let replanned = self.planner.respond(&replanning, None, cancel)?;
+                self.note_planner(replanned.usage_tokens)?;
                 planner_usage =
                     planner_usage.saturating_add(replanned.usage_tokens.unwrap_or(0));
                 let new_plan = replanned.content.trim().to_string();

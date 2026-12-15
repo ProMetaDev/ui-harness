@@ -1205,6 +1205,7 @@ fn command_help(command: &str) -> String {
   --provider-cmd <命令>   用外部 OpenAI 兼容适配器\n\
   --fusion                规划/执行双模型（UI_PLANNER_MODEL_CMD + UI_EXECUTOR_MODEL_CMD）\n\
                           可选 UI_REVIEWER_MODEL_CMD 做最终审阅与一次重规划\n\
+                          UI_FUSION_MAX_PLANNER_TOKENS 限制 planner 接管成本\n\
   --require-write         修改类任务必须成功写入，否则非零退出\n\
   --yes                   自动批准工具调用\n\
   --max-tokens <N>        本轮 token 上限\n\
