@@ -629,6 +629,17 @@
   }
 
   /* ---------- boot ---------- */
+  const maxSteps = $('#maxSteps');
+  if (maxSteps) {
+    maxSteps.addEventListener('change', async () => {
+      const n = Number(maxSteps.value);
+      if (!Number.isFinite(n) || n < 1 || n > 100) { toast('最大步数应在 1–100'); return; }
+      try {
+        await json('/api/runconfig', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({maxSteps:n})});
+        toast('最大步数已设为 ' + n + '，下一轮生效');
+      } catch (e) { toast('设置失败：' + e.message); }
+    });
+  }
   const permSel = $('#permSel');
   if (permSel) {
     permSel.addEventListener('change', async () => {

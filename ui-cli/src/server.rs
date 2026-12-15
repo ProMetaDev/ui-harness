@@ -100,6 +100,8 @@ struct Hub {
     splash: AtomicBool,
     /// 当前模式：页面切换后下一轮生效（只改严格度，不改日志格式）
     mode: Mutex<ui_core::Mode>,
+    /// 下一轮的最大步数覆盖；None = 使用启动参数
+    run_max_steps: Mutex<Option<usize>>,
     /// 当前会话名
     session: Mutex<String>,
     /// 待切换的会话：worker 在下一轮开始前应用
@@ -1712,6 +1714,7 @@ fn run_view(hub: &Hub) -> Json {
     let checkpoint = ui_core::checkpoint::list(&hub.workspace)
         .ok()
         .and_then(|rows| rows.first().cloned());
+    let max_steps = *hub.run_max_steps.lock().unwrap();
     Json::obj(vec![
         ("source", Json::from("derived")),
         ("runId", Json::from(format!("run-{}", event_count))),
@@ -1720,6 +1723,13 @@ fn run_view(hub: &Hub) -> Json {
         ("phase", Json::from(phase.as_str())),
         ("steps", Json::Arr(steps)),
         ("toolCalls", Json::from(tool_calls)),
+        (
+            "maxSteps",
+            match max_steps {
+                Some(n) => Json::from(n),
+                None => Json::Null,
+            },
+        ),
         ("eventCount", Json::from(event_count)),
         ("lastTurn", Json::from(last_turn.as_str())),
         ("lastError", Json::from(last_error.as_str())),
@@ -1907,6 +1917,11 @@ pub fn serve(
                         ("stage", Json::from("queued")),
                     ]));
                     continue;
+                }
+                // 按轮参数：最大步数在下一次 run 前应用；其余启动参数仍由
+                // CLI 决定，页面不伪装可调。
+                if let Some(n) = *hub.run_max_steps.lock().unwrap() {
+                    agent.max_steps = n;
                 }
                 // run 边界由 worker 划：预算、工具序号、会话审批规则、取消令牌
                 // 全部换成这一份任务自己的，上一任务留下的东西一样带不过来。
@@ -3458,6 +3473,27 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                 }
                 None => json_response(&mut stream, "{\"ok\":false,\"reason\":\"bad mode\"}"),
             }
+        }
+        ("POST", "/api/runconfig") => {
+            let value = json::parse(body.trim()).unwrap_or(Json::Null);
+            let n = value.u64_at("maxSteps").unwrap_or(0);
+            if n == 0 {
+                *hub.run_max_steps.lock().unwrap() = None;
+                return json_response(&mut stream, "{\"ok\":true,\"maxSteps\":null}");
+            }
+            if n > 100 {
+                return json_response_status(
+                    &mut stream,
+                    "400 Bad Request",
+                    "{\"ok\":false,\"error\":\"maxSteps must be 1..100\"}",
+                );
+            }
+            *hub.run_max_steps.lock().unwrap() = Some(n as usize);
+            json_response(
+                &mut stream,
+                &Json::obj(vec![("ok", Json::Bool(true)), ("maxSteps", Json::from(n))])
+                    .to_compact(),
+            )
         }
         ("POST", "/api/cancel") => {
             // 两种取消要分得开：停正在跑的那一轮，还是撤掉还在排队的那条消息。

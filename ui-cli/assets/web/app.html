@@ -46,9 +46,9 @@
         <div class="param-bar" aria-label="任务参数">
           <label class="param" title="由启动参数决定">模型 <select id="modelSel" disabled><option>当前模型</option></select></label>
           <label class="param" title="下一轮生效">权限 <select id="permSel"><option value="standard">标准</option><option value="strict">严格</option><option value="quiet">安静</option></select></label>
-          <label class="param" title="由启动参数决定">最大步数 <input id="maxSteps" type="number" value="20" min="1" max="100" disabled></label>
+          <label class="param" title="下一轮生效">最大步数 <input id="maxSteps" type="number" value="20" min="1" max="100"></label>
           <label class="param" title="由启动参数决定"><input id="autoVerify" type="checkbox" class="check" checked disabled> 自动验证</label>
-          <span class="param-hint">权限下一轮生效；其余由启动参数决定</span>
+          <span class="param-hint">权限与最大步数下一轮生效；模型/工具由启动参数决定</span>
         </div>
       </div>
       <div class="failure-banner" id="failureBanner" hidden role="alert">
