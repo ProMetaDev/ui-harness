@@ -1118,6 +1118,7 @@ fn dispatch(argv: &[String]) -> Result<i32, String> {
         Some("team") => cmd_team(&args),
         Some("prompt") => cmd_prompt(&args),
         Some("providers") => cmd_providers(&args),
+        Some("setup") => cmd_setup(&args),
         Some("plugins") => cmd_plugins(&args),
         Some("sessions") => cmd_sessions(&args),
         Some("index") => cmd_index(&args),
@@ -1245,6 +1246,7 @@ fn command_help(command: &str) -> String {
 fn help() -> String {
     "ui — 一个只认七条契约的 harness\n\n\
      ui doctor                    报告 harness 对这台机器的真实认知\n\
+     ui setup                     首次使用向导：写 .ui/providers.json\n\
      ui run --task \"...\" --mock F 跑一轮（F 是剧本 JSON）\n\
      ui chat --mock F             交互式会话：多轮、同一份日志\n\
      ui serve --port 7788         网页端：浏览器里和模型对话（本地，零依赖）\n\
@@ -1550,6 +1552,95 @@ fn cmd_plugins(args: &Args) -> Result<i32, String> {
             );
         }
     }
+    Ok(0)
+}
+
+fn ask(prompt: &str, default: &str) -> Result<String, String> {
+    if default.is_empty() {
+        print!("{}: ", prompt);
+    } else {
+        print!("{} [{}]: ", prompt, default);
+    }
+    let _ = io::stdout().flush();
+    let mut line = String::new();
+    io::stdin()
+        .read_line(&mut line)
+        .map_err(|e| format!("读取输入失败: {}", e))?;
+    let value = line.trim();
+    if value.is_empty() {
+        Ok(default.to_string())
+    } else {
+        Ok(value.to_string())
+    }
+}
+
+fn cmd_setup(args: &Args) -> Result<i32, String> {
+    let ws = workspace(args);
+    let path = args
+        .get("providers")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| providers::default_path(&ws));
+    if path.exists() && !args.flag("force") {
+        let answer = ask(&format!("{} 已存在，覆盖吗? (y/N)", path.display()), "n")?;
+        if !answer.eq_ignore_ascii_case("y") {
+            println!("未修改 {}", path.display());
+            return Ok(0);
+        }
+    }
+    println!("首次使用向导");
+    println!("provider 配置将写入：{}", path.display());
+    let name = ask("provider 名称", "openai")?;
+    let base = ask("base_url（OpenAI 兼容，通常以 /v1 结尾）", "https://api.openai.com/v1")?;
+    let model = ask("model", "")?;
+    if model.is_empty() {
+        return Err("model 不能为空".to_string());
+    }
+    let key = ask("api_key（输入会回显；仅写入本机配置）", "")?;
+    if key.is_empty() {
+        return Err("api_key 不能为空".to_string());
+    }
+    let adapter = ask("适配器脚本（Node）", "tools/chat_compat.mjs")?;
+    let adapter_abs = std::fs::canonicalize(&adapter)
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or(adapter.clone());
+    let provider = Json::obj(vec![
+        (
+            "cmd",
+            Json::Arr(vec![
+                Json::from("node"),
+                Json::from(adapter_abs.as_str()),
+            ]),
+        ),
+        ("model", Json::from(model.as_str())),
+        (
+            "env",
+            Json::obj(vec![
+                ("UI_CHAT_BASE", Json::from(base.as_str())),
+                ("UI_CHAT_KEY", Json::from(key.as_str())),
+            ]),
+        ),
+    ]);
+    let doc = Json::obj(vec![
+        ("default", Json::from(name.as_str())),
+        (
+            "providers",
+            Json::obj(vec![(name.as_str(), provider)]),
+        ),
+    ]);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {}", e))?;
+    }
+    std::fs::write(&path, doc.to_compact() + "\n")
+        .map_err(|e| format!("写入 provider 配置失败: {}", e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    let check = providers::Registry::load(&path)?;
+    println!("已写入：{}", path.display());
+    println!("默认 provider：{}", check.default);
+    println!("下一步：ui serve --workspace .");
     Ok(0)
 }
 

@@ -109,6 +109,10 @@ rm -rf -- "$PKG_DIR"
 mkdir -p "$PKG_DIR"
 cp -- "$SRC_BIN" "$PKG_DIR/ui"
 chmod 755 "$PKG_DIR/ui"
+# 首次使用向导默认引用 tools/chat_compat.mjs；发布包必须自带它，
+# 否则“ui setup → ui serve”在只有二进制的机器上会找不到适配器。
+mkdir -p "$PKG_DIR/tools"
+cp -- "$UI_ROOT/tools/chat_compat.mjs" "$PKG_DIR/tools/chat_compat.mjs"
 
 # 校验清单与二进制同目录，格式为 "<hash>  <文件名>"。
 HASH="$(sha256sum "$PKG_DIR/ui" | awk '{print $1}')"
