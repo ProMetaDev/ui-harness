@@ -1,0 +1,7 @@
+{
+  "name": "tiny-toolkit",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node test/format.test.js"
+  }
+}
