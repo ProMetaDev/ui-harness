@@ -102,6 +102,10 @@ struct Hub {
     mode: Mutex<ui_core::Mode>,
     /// 下一轮的最大步数覆盖；None = 使用启动参数
     run_max_steps: Mutex<Option<usize>>,
+    /// 启动时捕获的完整工具集（含插件/MCP），用于每轮恢复后再过滤。
+    tools_base: Mutex<Vec<ui_core::tools::Tool>>,
+    /// 下一轮的工具白名单；None = 全部工具（启动时的基线）
+    run_tools: Mutex<Option<Vec<String>>>,
     /// 当前会话名
     session: Mutex<String>,
     /// 待切换的会话：worker 在下一轮开始前应用
@@ -1756,6 +1760,7 @@ pub fn serve(
     // fail closed：开启受信代理却没有共享密钥时宁可起不来，也不接受源地址当身份。
     check_trusted_proxy_secret(trusted_proxy, trusted_proxy_secret)?;
     let mut hub0 = Hub::default();
+    hub0.tools_base = Mutex::new(agent.tools.clone());
     hub0.bench = bench.map(str::to_string);
     hub0.trusted_proxy = trusted_proxy.map(str::to_string);
     hub0.trusted_proxy_secret = trusted_proxy_secret
@@ -1922,6 +1927,12 @@ pub fn serve(
                 // CLI 决定，页面不伪装可调。
                 if let Some(n) = *hub.run_max_steps.lock().unwrap() {
                     agent.max_steps = n;
+                }
+                // 每轮从启动基线恢复，再按页面选择过滤；插件/MCP 工具也在
+                // 基线里，不能因一次过滤永久丢失。
+                agent.tools = hub.tools_base.lock().unwrap().clone();
+                if let Some(want) = hub.run_tools.lock().unwrap().as_ref() {
+                    agent.tools.retain(|t| want.iter().any(|n| n == t.name));
                 }
                 // run 边界由 worker 划：预算、工具序号、会话审批规则、取消令牌
                 // 全部换成这一份任务自己的，上一任务留下的东西一样带不过来。
@@ -3525,23 +3536,63 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
         }
         ("POST", "/api/runconfig") => {
             let value = json::parse(body.trim()).unwrap_or(Json::Null);
-            let n = value.u64_at("maxSteps").unwrap_or(0);
-            if n == 0 {
-                *hub.run_max_steps.lock().unwrap() = None;
-                return json_response(&mut stream, "{\"ok\":true,\"maxSteps\":null}");
-            }
-            if n > 100 {
+            let has_max = value.get("maxSteps").is_some();
+            let has_tools = value.get("tools").is_some();
+            if !has_max && !has_tools {
                 return json_response_status(
                     &mut stream,
                     "400 Bad Request",
-                    "{\"ok\":false,\"error\":\"maxSteps must be 1..100\"}",
+                    "{\"ok\":false,\"error\":\"expected maxSteps and/or tools\"}",
                 );
             }
-            *hub.run_max_steps.lock().unwrap() = Some(n as usize);
+            if has_max {
+                let n = value.u64_at("maxSteps").unwrap_or(0);
+                if n > 100 {
+                    return json_response_status(
+                        &mut stream,
+                        "400 Bad Request",
+                        "{\"ok\":false,\"error\":\"maxSteps must be 1..100\"}",
+                    );
+                }
+                *hub.run_max_steps.lock().unwrap() = if n == 0 { None } else { Some(n as usize) };
+            }
+            if has_tools {
+                if matches!(value.get("tools"), Some(Json::Null)) {
+                    *hub.run_tools.lock().unwrap() = None;
+                } else {
+                    let names: Vec<String> = value
+                        .arr_at("tools")
+                        .map(|items| {
+                            items
+                                .iter()
+                                .filter_map(|v| v.as_str().map(str::to_string))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    *hub.run_tools.lock().unwrap() = Some(names);
+                }
+            }
+            let max = *hub.run_max_steps.lock().unwrap();
+            let tools = hub.run_tools.lock().unwrap().clone();
             json_response(
                 &mut stream,
-                &Json::obj(vec![("ok", Json::Bool(true)), ("maxSteps", Json::from(n))])
-                    .to_compact(),
+                &Json::obj(vec![
+                    ("ok", Json::Bool(true)),
+                    (
+                        "maxSteps",
+                        max.map(Json::from).unwrap_or(Json::Null),
+                    ),
+                    (
+                        "tools",
+                        match tools {
+                            Some(names) => Json::Arr(
+                                names.iter().map(|n| Json::from(n.as_str())).collect(),
+                            ),
+                            None => Json::Null,
+                        },
+                    ),
+                ])
+                .to_compact(),
             )
         }
         ("POST", "/api/cancel") => {

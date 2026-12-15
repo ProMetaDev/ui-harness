@@ -66,12 +66,19 @@
     tools.forEach((t) => {
       const b = document.createElement('button');
       b.className = 'tool on'; b.type = 'button';
-      b.title = '点击查看工具说明（启停由启动参数控制）';
+      b.dataset.name = t.name || '';
+      b.title = (t.summary || '') + ' · 点击切换下一轮是否启用';
       const dot = document.createElement('span'); dot.className = 'tdot';
       const ti = document.createElement('span'); ti.className = 'ti'; ti.textContent = '•';
       b.appendChild(dot); b.appendChild(ti); b.appendChild(document.createTextNode(t.name || ''));
-      b.addEventListener('click', () => {
-        openModal('工具 · ' + (t.name || ''), t.summary || '无说明', '该工具由启动参数启用；本轮工具集合由服务端控制。');
+      b.addEventListener('click', async () => {
+        b.classList.toggle('on');
+        b.setAttribute('aria-pressed', b.classList.contains('on') ? 'true' : 'false');
+        const selected = Array.from(box.querySelectorAll('.tool.on')).map((x) => x.dataset.name);
+        try {
+          await json('/api/runconfig', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({tools:selected})});
+          toast('工具集合已更新，下一轮生效');
+        } catch (e) { toast('工具设置失败：' + e.message); }
       });
       box.appendChild(b);
     });

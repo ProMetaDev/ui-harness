@@ -154,6 +154,7 @@ impl ToolResult {
     }
 }
 
+#[derive(Clone)]
 pub struct Tool {
     pub name: &'static str,
     pub summary: &'static str,
