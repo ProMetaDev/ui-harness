@@ -36,8 +36,8 @@
   /* ---------- meta ---------- */
   async function loadMeta() {
     try {
-      const [meta, ready, sessions] = await Promise.all([
-        json('/api/meta'), json('/api/ready'), json('/api/sessions')
+      const [meta, ready, sessions, providers] = await Promise.all([
+        json('/api/meta'), json('/api/ready'), json('/api/sessions'), json('/api/providers')
       ]);
       state.meta = meta; state.ready = ready;
       state.sessions = (sessions && sessions.sessions) || [];
@@ -46,10 +46,34 @@
       $('#wsName').textContent = name;
       $('#wsPath').textContent = meta.workspace || '';
       $('#crumbProject').textContent = name;
-      $('#modelSel').textContent = '';
-      const opt = document.createElement('option');
-      opt.textContent = meta.model === 'external' ? '外部模型' : (meta.model || '当前模型'); opt.value = meta.model || '';
-      $('#modelSel').appendChild(opt);
+      const modelSel = $('#modelSel');
+      modelSel.textContent = '';
+      const providerList = (providers && providers.available) || [];
+      state.hasProviders = providerList.length > 0;
+      if (state.hasProviders) {
+        providerList.forEach((p) => {
+          const opt = document.createElement('option');
+          opt.value = p.name || '';
+          opt.textContent = (p.name || '') + (p.model ? ' · ' + p.model : '');
+          modelSel.appendChild(opt);
+        });
+        const current = (providers && (providers.current || providers.default)) || providerList[0].name;
+        if (current) modelSel.value = current;
+        modelSel.disabled = false;
+        modelSel.title = '下一轮生效';
+        modelSel.onchange = async () => {
+          try {
+            await json('/api/runconfig', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({provider:modelSel.value})});
+            toast('模型 provider 已切换，下一轮生效');
+          } catch (e) { toast('模型切换失败：' + e.message); }
+        };
+      } else {
+        const opt = document.createElement('option');
+        opt.textContent = meta.model === 'external' ? '外部模型' : (meta.model || '当前模型');
+        opt.value = meta.model || '';
+        modelSel.appendChild(opt);
+        modelSel.disabled = true;
+      }
       renderTools(meta.tools || []);
       renderTasks();
       const jstep = (ready.steps || []).find((s) => s.id === 'journal');
@@ -516,7 +540,7 @@
   function handle(ev) {
     switch (ev.type) {
       case 'session':
-        if (ev.model) { const o = $('#modelSel option'); if (o) o.textContent = ev.model === 'external' ? '外部模型' : ev.model; }
+        if (ev.model && !state.hasProviders) { const o = $('#modelSel option'); if (o) o.textContent = ev.model === 'external' ? '外部模型' : ev.model; }
         break;
       case 'user':
         addMessage('user', ev.text); break;

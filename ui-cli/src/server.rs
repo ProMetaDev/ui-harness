@@ -13,8 +13,11 @@ use ui_core::agent::{ApprovalRequest, ApprovalResponse, ApprovalScope, Hooks};
 use ui_core::json::{self, Json};
 use ui_core::prompt::Snapshot;
 
+use ui_core::model::ExternalModel;
 use ui_core::tools::ToolResult;
 use ui_core::{Agent, AgentError, Decision};
+
+use crate::providers;
 
 const CHAT_HTML: &str = include_str!("../assets/chat.html");
 const ADMIN_HTML: &str = include_str!("../assets/admin.html");
@@ -106,6 +109,8 @@ struct Hub {
     tools_base: Mutex<Vec<ui_core::tools::Tool>>,
     /// 下一轮的工具白名单；None = 全部工具（启动时的基线）
     run_tools: Mutex<Option<Vec<String>>>,
+    /// 下一轮的 provider 名称；None = 保持当前模型
+    run_provider: Mutex<Option<String>>,
     /// 当前会话名
     session: Mutex<String>,
     /// 待切换的会话：worker 在下一轮开始前应用
@@ -1934,6 +1939,11 @@ pub fn serve(
                 if let Some(want) = hub.run_tools.lock().unwrap().as_ref() {
                     agent.tools.retain(|t| want.iter().any(|n| n == t.name));
                 }
+                if let Some(name) = hub.run_provider.lock().unwrap().clone() {
+                    if let Ok(model) = provider_model(&hub.workspace, &name) {
+                        agent.model = model;
+                    }
+                }
                 // run 边界由 worker 划：预算、工具序号、会话审批规则、取消令牌
                 // 全部换成这一份任务自己的，上一任务留下的东西一样带不过来。
                 agent.begin_run_with_cancel(Some(task.cancel.clone()));
@@ -2403,6 +2413,49 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
             json_response(&mut stream, &with_splash.to_compact())
         }
         // 侧栏用的元信息：工具、技能、模式、工作区根
+        ("GET", "/api/providers") => {
+            let path = providers::default_path(&hub.workspace);
+            let out = if !path.exists() {
+                Json::obj(vec![
+                    ("available", Json::Arr(Vec::new())),
+                    ("default", Json::Null),
+                    ("current", Json::Null),
+                ])
+            } else {
+                match providers::Registry::load(&path) {
+                    Ok(reg) => {
+                        let available = reg
+                            .providers
+                            .iter()
+                            .map(|p| {
+                                Json::obj(vec![
+                                    ("name", Json::from(p.name.as_str())),
+                                    ("model", Json::from(p.model.as_str())),
+                                ])
+                            })
+                            .collect();
+                        let current = hub
+                            .run_provider
+                            .lock()
+                            .unwrap()
+                            .clone()
+                            .unwrap_or_else(|| reg.default.clone());
+                        Json::obj(vec![
+                            ("available", Json::Arr(available)),
+                            ("default", Json::from(reg.default.as_str())),
+                            ("current", Json::from(current.as_str())),
+                        ])
+                    }
+                    Err(e) => Json::obj(vec![
+                        ("available", Json::Arr(Vec::new())),
+                        ("default", Json::Null),
+                        ("current", Json::Null),
+                        ("error", Json::from(e)),
+                    ]),
+                }
+            };
+            json_response(&mut stream, &out.to_compact())
+        }
         ("GET", "/api/meta") => {
             let ready = hub.ready.lock().unwrap().clone().unwrap_or(Json::Null);
             let tools = ui_core::tools::registry()
@@ -3538,11 +3591,12 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
             let value = json::parse(body.trim()).unwrap_or(Json::Null);
             let has_max = value.get("maxSteps").is_some();
             let has_tools = value.get("tools").is_some();
-            if !has_max && !has_tools {
+            let has_provider = value.get("provider").is_some();
+            if !has_max && !has_tools && !has_provider {
                 return json_response_status(
                     &mut stream,
                     "400 Bad Request",
-                    "{\"ok\":false,\"error\":\"expected maxSteps and/or tools\"}",
+                    "{\"ok\":false,\"error\":\"expected maxSteps, tools and/or provider\"}",
                 );
             }
             if has_max {
@@ -3572,12 +3626,60 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                     *hub.run_tools.lock().unwrap() = Some(names);
                 }
             }
+            if has_provider {
+                if matches!(value.get("provider"), Some(Json::Null)) {
+                    *hub.run_provider.lock().unwrap() = None;
+                } else {
+                    let name = value.str_at("provider").unwrap_or("");
+                    if name.is_empty() {
+                        return json_response_status(
+                            &mut stream,
+                            "400 Bad Request",
+                            "{\"ok\":false,\"error\":\"provider must be a name or null\"}",
+                        );
+                    }
+                    let path = providers::default_path(&hub.workspace);
+                    let reg = match providers::Registry::load(&path) {
+                        Ok(reg) => reg,
+                        Err(e) => {
+                            return json_response_status(
+                                &mut stream,
+                                "400 Bad Request",
+                                &Json::obj(vec![
+                                    ("ok", Json::Bool(false)),
+                                    ("error", Json::from(e)),
+                                ])
+                                .to_compact(),
+                            )
+                        }
+                    };
+                    if reg.pick(Some(name)).is_none() {
+                        return json_response_status(
+                            &mut stream,
+                            "400 Bad Request",
+                            &Json::obj(vec![
+                                ("ok", Json::Bool(false)),
+                                ("error", Json::from(format!("unknown provider: {}", name))),
+                            ])
+                            .to_compact(),
+                        );
+                    }
+                    *hub.run_provider.lock().unwrap() = Some(name.to_string());
+                }
+            }
             let max = *hub.run_max_steps.lock().unwrap();
             let tools = hub.run_tools.lock().unwrap().clone();
+            let provider = hub.run_provider.lock().unwrap().clone();
             json_response(
                 &mut stream,
                 &Json::obj(vec![
                     ("ok", Json::Bool(true)),
+                    (
+                        "provider",
+                        provider
+                            .map(|p| Json::from(p))
+                            .unwrap_or(Json::Null),
+                    ),
                     (
                         "maxSteps",
                         max.map(Json::from).unwrap_or(Json::Null),
@@ -3897,6 +3999,26 @@ fn valid_session(name: &str) -> bool {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
         && ui_core::secrets::find(name).is_empty()
+}
+
+fn provider_model(
+    ws: &std::path::Path,
+    name: &str,
+) -> Result<Box<dyn ui_core::model::Model + Send>, String> {
+    let path = providers::default_path(ws);
+    let reg = providers::Registry::load(&path)?;
+    let p = reg
+        .pick(Some(name))
+        .ok_or_else(|| format!("没有名为 `{}` 的 provider", name))?;
+    let mut head = String::new();
+    for (k, v) in &p.env {
+        head.push_str(&format!("{}={} ", k, v));
+    }
+    if !p.model.is_empty() {
+        head.push_str(&format!("UI_MODEL={} ", p.model));
+    }
+    let cmd = format!("{}{}", head, p.cmd.join(" "));
+    Ok(Box::new(ExternalModel::new(&p.name, &cmd)))
 }
 
 fn session_file(ws: &std::path::Path, name: &str) -> std::path::PathBuf {
