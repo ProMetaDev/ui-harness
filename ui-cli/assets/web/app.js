@@ -720,6 +720,50 @@
       }
     } catch (e) { toast('校验失败：' + e.message); }
   };
+  const replayRecord = $('#replayRecord');
+  if (replayRecord) replayRecord.onclick = () => {
+    const events = state.eventLog.slice(-200);
+    if (!events.length) { toast('没有可回放的事件'); return; }
+    openModal('执行回放', '按时间顺序回放 · ' + events.length + ' 个事件', '', false);
+    const body = $('#modalBody');
+    body.textContent = '';
+    const card = document.createElement('div');
+    card.className = 'record-panel';
+    card.style.padding = '16px';
+    const meta = document.createElement('div');
+    meta.className = 'hint';
+    const line = document.createElement('div');
+    line.style.cssText = 'font-size:15px;line-height:1.7;color:var(--ink);white-space:pre-wrap;margin-top:10px';
+    card.appendChild(meta); card.appendChild(line); body.appendChild(card);
+    let index = 0;
+    let timer = null;
+    const show = () => {
+      const ev = events[index] || {};
+      meta.textContent = (index + 1) + ' / ' + events.length + ' · ' + fmtTime(ev.ts) + ' · ' + (ev.type || 'event');
+      line.textContent = eventSummary(ev) || ev.type || '';
+    };
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+    const go = (delta) => { index = Math.max(0, Math.min(events.length - 1, index + delta)); show(); };
+    $('#modalFoot').innerHTML = '<span class="hint" id="replayHint"></span>' +
+      '<button class="btn" id="replayPrev">上一步</button>' +
+      '<button class="btn" id="replayPlay">播放</button>' +
+      '<button class="btn" id="replayNext">下一步</button>' +
+      '<button class="btn" id="mCloseReplay">关闭</button>';
+    $('#replayPrev').onclick = () => { stop(); go(-1); };
+    $('#replayNext').onclick = () => { stop(); go(1); };
+    $('#replayPlay').onclick = () => {
+      if (timer) { stop(); $('#replayPlay').textContent = '播放'; return; }
+      $('#replayPlay').textContent = '暂停';
+      timer = setInterval(() => {
+        if (index >= events.length - 1) { stop(); $('#replayPlay').textContent = '播放'; return; }
+        index += 1; show();
+      }, 700);
+    };
+    const closeReplay = () => { stop(); closeModal(); };
+    $('#mCloseReplay').onclick = closeReplay;
+    const closeX = $('#closeModal'); if (closeX) closeX.onclick = closeReplay;
+    show();
+  };
   const retryBtn = $('#retryBtn');
   if (retryBtn) retryBtn.onclick = () => {
     if (!state.lastTask) { toast('没有可重试的任务'); return; }
