@@ -7,18 +7,21 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ---
 
-> **当前版本 0.5.1：首次使用向导。**
+> **当前版本 0.5.2：工具按轮开关。**
 > 0.4.0 新增 `ui run --require-write`，并收紧了编辑闭环与评测口径；
 > 0.4.1 修复 `grep(path=<单个文件>)` 命中被静默丢弃的缺陷（见 [docs/61](docs/61-v0.4.1.md)）。
 > 0.4.2 修复 `ui run --help` / `ui verify --help` 被当成真实调用的问题（见 [docs/62](docs/62-v0.4.2.md)）。
 > 0.5.0 将 `/` 切换到用户工作台，旧控制台保留在 `/advanced`（见 [docs/64](docs/64-v0.5.0.md)）。
 > 0.5.1 新增 `ui setup` 首次使用向导，并把 `tools/chat_compat.mjs` 打进发布包（见 [docs/65](docs/65-first-run.md)）。
-> 最近公开 tag：`v0.5.0`；0.5.1 待发。
+> 0.5.2 工具可按轮启用/禁用；`/api/runconfig` 同时支持 `maxSteps` 与 `tools`。
+> 最近公开 tag：`v0.5.1`；0.5.2 待发。
 > 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
 > 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
 
 ## 当前状态（2026-12-15）
 
+- **0.5.2**：`/app` 左侧工具按钮按轮启用/禁用；`POST /api/runconfig`
+  同时支持 `maxSteps` 和 `tools`；工具从启动基线恢复，插件/MCP 不丢失。
 - **0.5.1**：`ui setup --workspace .` 首次使用向导；`ui serve` 自动使用
   `.ui/providers.json` 的默认 provider；发布包自带 `tools/chat_compat.mjs`；
   `ui setup` 的密钥配置文件权限为 0600。见 [docs/65](docs/65-first-run.md)。

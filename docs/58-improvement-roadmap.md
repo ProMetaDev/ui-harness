@@ -82,7 +82,7 @@
   钉住的测试：`fs_append_writes_text_verbatim_at_the_end`、
   `fs_append_neither_creates_files_nor_touches_protected_targets`、
   `fs_append_declares_one_write_effect_and_is_not_idempotent`。
-- **验收**：新工具进 `registry()` 一份清单（不能出现第二份）——已达成（`tools.rs:956` 是唯一清单，
+- **验收**：新工具进 `registry()` 一份清单（不能出现第二份）——已达成（`tools.rs:957` 是唯一清单，
   `ui doctor` 从 `registry().len()` 取数，`docs/23` 由 `tools/status_doc.sh` 现算）；
   提示词里的工具段由 `registry()` 渲染，新工具随清单自动出现（`ui-core/src/prompt.rs:492` 起的
   测试就是用 `registry()` 断言的）；越界与受保护目录的策略测试各一条——已在上面第二条测试里覆盖。
@@ -148,7 +148,7 @@
 - **已实现**：`fs_edit` 的 summary 改为"替换文件里一处刚读到的精确原文；新增内容请用
   fs_append"，`fs_append` 自己的 summary 写明"原样追加、不补换行、新建用 fs_write"；
   两条都在 `registry()` 里，随提示词一起进快照。
-- **验收**：`tools/verify_docs.sh` 的引用检查过——**86/86**（含 `cite "tools.rs:956" "pub fn registry"`，
+- **验收**：`tools/verify_docs.sh` 的引用检查过——**86/86**（含 `cite "tools.rs:957" "pub fn registry"`，
   锚点已随本批位移）；快照 token 计数的变化在第 2 轮复测时一并进 `docs/31` 口径，
   没有实测数字之前不在这里编一个。
 
@@ -280,7 +280,7 @@ quickstart 材料（G4）。逐项对应 `docs/23` 的分项完成度，改一�
 | G5 | 双平台实机验证 | Linux 全绿；Windows 交叉 + 实机 Job Object 在 CI | MSVC 一次实机门禁（CI 只有 mingw + windows-latest 冒烟） |
 | G6 | 第三方安全复核 | 有一次（`docs/33` 那轮），结论后又有 P1 修复 | 复测后请同一评审走一遍，或换人 |
 | G7 | 记忆/知识 P2 | 部分在，缺语义排序与仲裁 | 第 3 轮，或明确移出 1.0 |
-| G8 | 文档与代码零失步 | `bash tools/verify_docs.sh` 实测 **86/86**（含本文件与 `tools.rs:956` 新锚点）；`docs/23` 已随 `tools/status_doc.sh` 重刷：499 测试 / 14 工具 / 61 篇 / **58 门禁** | 本批在 linked worktree 里曾报"文档引用了不入库的脚本"——那是 `git ls-files` 读不懂 Windows 形式的 `gitdir:`，已由 `tools/env.sh` 统一翻译修掉，不需要再手工导出 `GIT_DIR` |
+| G8 | 文档与代码零失步 | `bash tools/verify_docs.sh` 实测 **86/86**（含本文件与 `tools.rs:957` 新锚点）；`docs/23` 已随 `tools/status_doc.sh` 重刷：499 测试 / 14 工具 / 61 篇 / **58 门禁** | 本批在 linked worktree 里曾报"文档引用了不入库的脚本"——那是 `git ls-files` 读不懂 Windows 形式的 `gitdir:`，已由 `tools/env.sh` 统一翻译修掉，不需要再手工导出 `GIT_DIR` |
 
 **G4 和 G2 是日历与人的问题，不是工程问题。**在这两条闭合之前，`tools/tag.sh` 会一直
 拒绝 `v1.*`——这正是它存在的意义。
