@@ -86,6 +86,24 @@ impl FusedModel {
     }
 }
 
+/// Planner 不需要全部工具正文和历史里的工具原文；只保留任务边界、
+/// 文件索引、目标与历史，避免规划阶段重复支付执行上下文的成本。
+fn compact_planning_snapshot(snapshot: &Snapshot) -> Snapshot {
+    let mut planning = snapshot.clone();
+    planning.sections.retain(|section| {
+        matches!(section.id, "core" | "env" | "index" | "goal" | "history")
+    });
+    planning.text = planning
+        .sections
+        .iter()
+        .map(|s| format!("<{}>\n{}\n</{}>", s.id, s.text, s.id))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    planning.tokens = planning.sections.iter().map(|s| s.tokens).sum();
+    planning.bytes = planning.text.len();
+    planning
+}
+
 impl Model for FusedModel {
     fn name(&self) -> &str {
         "fusion"
@@ -98,7 +116,7 @@ impl Model for FusedModel {
         cancel: &crate::cancel::Cancel,
     ) -> Result<ModelResponse, String> {
         if !self.planned {
-            let mut planning = snapshot.clone();
+            let mut planning = compact_planning_snapshot(snapshot);
             planning.text.push_str(
                 "\n\n[FUSION PLANNER]\n你是规划者，不要调用工具。请针对上面的任务给出简短、可执行的计划：目标、步骤、涉及文件、验收条件。只输出计划正文。\n[/FUSION PLANNER]\n",
             );
