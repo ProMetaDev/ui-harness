@@ -7,7 +7,7 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ---
 
-> **当前版本 0.5.4：记录页回放。**
+> **当前版本 0.5.5：fusion 成本上限。**
 > 0.4.0 新增 `ui run --require-write`，并收紧了编辑闭环与评测口径；
 > 0.4.1 修复 `grep(path=<单个文件>)` 命中被静默丢弃的缺陷（见 [docs/61](docs/61-v0.4.1.md)）。
 > 0.4.2 修复 `ui run --help` / `ui verify --help` 被当成真实调用的问题（见 [docs/62](docs/62-v0.4.2.md)）。
@@ -16,12 +16,15 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 > 0.5.2 工具可按轮启用/禁用；`/api/runconfig` 同时支持 `maxSteps` 与 `tools`。
 > 0.5.3 `/app` 可按轮选择 provider；fusion 新增 reviewer、一次重规划和协议失败后的 planner 接管；修复 planner 用量重复计数（见 [docs/68](docs/68-v0.5.3.md)）。
 > 0.5.4 记录页支持事件回放（前进/后退/自动播放），无需进入高级界面。
-> 最近公开 tag：`v0.5.3`；0.5.4 待发。
+> 0.5.5 fusion 增加 planner token 上限 `UI_FUSION_MAX_PLANNER_TOKENS`（见 [docs/70](docs/70-v0.5.5.md)）。
+> 最近公开 tag：`v0.5.4`；0.5.5 待发。
 > 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
 > 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
 
 ## 当前状态（2026-12-15）
 
+- **0.5.5**：`UI_FUSION_MAX_PLANNER_TOKENS` 限制 fusion planner/接管总
+  token；超出后立即失败，避免失败恢复成本失控。见 [docs/70](docs/70-v0.5.5.md)。
 - **0.5.4**：记录页新增事件回放：上一步/下一步/自动播放，直接使用当前会话
   事件，不新增存储格式。见 [docs/69](docs/69-v0.5.4.md)。
 - **0.5.3**：`/app` 模型下拉按轮切换 `.ui/providers.json` 中的 provider；
