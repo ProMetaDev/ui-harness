@@ -23,6 +23,8 @@ pub struct ModelResponse {
     pub content: String,
     pub tool_calls: Vec<ToolCall>,
     pub usage_tokens: Option<u64>,
+    /// 多模型/融合时的分角色用量。单模型为 None。
+    pub usage_by_role: Option<Vec<(String, u64)>>,
     /// 适配器判断「模型没按协议输出」时置位：内核据此要求重写，而不是把散文当初答案。
     pub protocol_error: Option<String>,
 }
@@ -33,6 +35,7 @@ impl ModelResponse {
             content: content.into(),
             tool_calls: Vec::new(),
             usage_tokens: None,
+            usage_by_role: None,
             protocol_error: None,
         }
     }
@@ -135,10 +138,14 @@ impl Model for FusedModel {
         ));
         let mut response = self.executor.respond(&executing, repair, cancel)?;
         if self.planning_usage.is_some() || response.usage_tokens.is_some() {
-            // 计划调用的 token 已计入同一轮；正式实现应分角色记录。
-            response.usage_tokens = Some(
-                self.planning_usage.unwrap_or(0) + response.usage_tokens.unwrap_or(0),
-            );
+            // 计划与执行分别记录，便于按模型单价算真实成本。
+            let planner_usage = self.planning_usage.unwrap_or(0);
+            let executor_usage = response.usage_tokens.unwrap_or(0);
+            response.usage_tokens = Some(planner_usage + executor_usage);
+            response.usage_by_role = Some(vec![
+                ("planner".to_string(), planner_usage),
+                ("executor".to_string(), executor_usage),
+            ]);
         }
         Ok(response)
     }
@@ -289,6 +296,7 @@ fn step_to_response(step: &ScriptStep) -> ModelResponse {
         content: step.content.clone(),
         tool_calls: calls,
         usage_tokens: step.usage,
+        usage_by_role: None,
         protocol_error: None,
     }
 }
@@ -474,6 +482,7 @@ fn response_from_json(value: &Json) -> ModelResponse {
         content,
         tool_calls: calls,
         usage_tokens: value.u64_at("usageTokens"),
+        usage_by_role: None,
         protocol_error: value.str_at("protocolError").map(str::to_string),
     }
 }

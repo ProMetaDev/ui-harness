@@ -1355,10 +1355,28 @@ impl Agent {
             // 全局唯一 id，否则 resume、审批回执和 viewer 都会串到别的调用上。
             self.canonicalize_call_ids(&mut response);
 
+            let usage_by_role = response
+                .usage_by_role
+                .as_ref()
+                .map(|rows| {
+                    Json::Arr(
+                        rows.iter()
+                            .map(|(role, tokens)| {
+                                Json::obj(vec![
+                                    ("role", Json::from(role.as_str())),
+                                    ("tokens", Json::from(*tokens)),
+                                ])
+                            })
+                            .collect(),
+                    )
+                })
+                .unwrap_or(Json::Null);
             let response_event = self.log_event_record(
                 "model/response",
                 Json::obj(vec![
                     ("model", Json::from(self.model.name())),
+                    ("usageTokens", response.usage_tokens.map(Json::from).unwrap_or(Json::Null)),
+                    ("usageByRole", usage_by_role),
                     ("content", Json::from(response.content.as_str())),
                     (
                         "toolCalls",
@@ -3346,6 +3364,7 @@ mod tests {
                         content: "我来看看文件 [fs_read(path=x)]".to_string(),
                         tool_calls: Vec::new(),
                         usage_tokens: None,
+                        usage_by_role: None,
                         protocol_error: Some("不是 JSON 对象".to_string()),
                     })
                 } else {
