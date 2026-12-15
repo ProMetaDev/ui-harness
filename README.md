@@ -7,7 +7,7 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ---
 
-> **当前版本 0.5.3：按轮模型与 fusion 审阅。**
+> **当前版本 0.5.4：记录页回放。**
 > 0.4.0 新增 `ui run --require-write`，并收紧了编辑闭环与评测口径；
 > 0.4.1 修复 `grep(path=<单个文件>)` 命中被静默丢弃的缺陷（见 [docs/61](docs/61-v0.4.1.md)）。
 > 0.4.2 修复 `ui run --help` / `ui verify --help` 被当成真实调用的问题（见 [docs/62](docs/62-v0.4.2.md)）。
@@ -15,12 +15,15 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 > 0.5.1 新增 `ui setup` 首次使用向导，并把 `tools/chat_compat.mjs` 打进发布包（见 [docs/65](docs/65-first-run.md)）。
 > 0.5.2 工具可按轮启用/禁用；`/api/runconfig` 同时支持 `maxSteps` 与 `tools`。
 > 0.5.3 `/app` 可按轮选择 provider；fusion 新增 reviewer、一次重规划和协议失败后的 planner 接管；修复 planner 用量重复计数（见 [docs/68](docs/68-v0.5.3.md)）。
-> 最近公开 tag：`v0.5.2`；0.5.3 待发。
+> 0.5.4 记录页支持事件回放（前进/后退/自动播放），无需进入高级界面。
+> 最近公开 tag：`v0.5.3`；0.5.4 待发。
 > 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
 > 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
 
 ## 当前状态（2026-12-15）
 
+- **0.5.4**：记录页新增事件回放：上一步/下一步/自动播放，直接使用当前会话
+  事件，不新增存储格式。见 [docs/69](docs/69-v0.5.4.md)。
 - **0.5.3**：`/app` 模型下拉按轮切换 `.ui/providers.json` 中的 provider；
   fusion 增加可选 reviewer、一次重规划、协议失败后的 planner 接管；
   修复 planner 用量重复计入 `usageByRole`。见 [docs/68](docs/68-v0.5.3.md)。
