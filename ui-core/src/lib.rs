@@ -56,7 +56,7 @@ pub use compact::{compact, CompactOutcome, CompactPolicy, Summarizer};
 pub use json::Json;
 pub use journal::{analyze_incomplete, Journal};
 pub use mode::Mode;
-pub use model::{ExternalModel, Model, ModelResponse, ScriptedModel, ToolCall};
+pub use model::{ExternalModel, FusedModel, Model, ModelResponse, ScriptedModel, ToolCall};
 pub use policy::{Decision, Effect, Policy, Rule};
 pub use prompt::{build_snapshot, diff_snapshots, inspect_environment, Message, Snapshot};
 pub use skill::{Catalog, Skill};

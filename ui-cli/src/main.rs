@@ -25,7 +25,7 @@ use ui_core::budget::Limits;
 use ui_core::compact::CompactPolicy;
 use ui_core::journal::{analyze_incomplete, Journal};
 use ui_core::json::{self, Json};
-use ui_core::model::{ExternalModel, Model, ModelResponse, ScriptedModel};
+use ui_core::model::{ExternalModel, FusedModel, Model, ModelResponse, ScriptedModel};
 use ui_core::policy::{Decision, Effect, Policy};
 use ui_core::prompt::{inspect_environment, Message, Snapshot};
 use ui_core::tools::{registry, ToolResult};
@@ -111,6 +111,7 @@ impl Args {
             "apply",
             "dry-run",
             "force",
+            "fusion",
             "full",
             "gc",
             "help",
@@ -1201,6 +1202,7 @@ fn command_help(command: &str) -> String {
   --mock <剧本.json>      用脚本模型跑（离线）\n\
   --provider <名字>       用 .ui/providers.json 里的 provider\n\
   --provider-cmd <命令>   用外部 OpenAI 兼容适配器\n\
+  --fusion                规划/执行双模型（UI_PLANNER_MODEL_CMD + UI_EXECUTOR_MODEL_CMD）\n\
   --require-write         修改类任务必须成功写入，否则非零退出\n\
   --yes                   自动批准工具调用\n\
   --max-tokens <N>        本轮 token 上限\n\
@@ -1588,6 +1590,20 @@ fn cmd_providers(args: &Args) -> Result<i32, String> {
 }
 
 fn build_model(args: &Args) -> Result<Box<dyn Model + Send>, String> {
+    if args.flag("fusion") {
+        let planner = std::env::var("UI_PLANNER_MODEL_CMD")
+            .map_err(|_| "fusion 需要 UI_PLANNER_MODEL_CMD".to_string())?;
+        let executor = std::env::var("UI_EXECUTOR_MODEL_CMD")
+            .or_else(|_| std::env::var("UI_MODEL_CMD"))
+            .map_err(|_| "fusion 需要 UI_EXECUTOR_MODEL_CMD 或 UI_MODEL_CMD".to_string())?;
+        if planner.trim().is_empty() || executor.trim().is_empty() {
+            return Err("fusion 的模型命令不能为空".to_string());
+        }
+        return Ok(Box::new(FusedModel::new(
+            Box::new(ExternalModel::new("planner", &planner)),
+            Box::new(ExternalModel::new("executor", &executor)),
+        )));
+    }
     if let Some(path) = args.get("mock") {
         let text = std::fs::read_to_string(path).map_err(|e| format!("读剧本失败: {}", e))?;
         let scenario = json::parse(&text).map_err(|e| format!("剧本不是合法 JSON: {}", e))?;

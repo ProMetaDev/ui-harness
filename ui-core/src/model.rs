@@ -40,8 +40,6 @@ impl ModelResponse {
 
 pub trait Model {
     fn name(&self) -> &str;
-    /// `repair` 携带上一次参数解析失败的原因；`cancel` 让适配器在用户取消时中止
-    /// （外部进程适配器会杀掉子进程，而不是等它跑完）。
     fn respond(
         &mut self,
         snapshot: &Snapshot,
@@ -49,10 +47,6 @@ pub trait Model {
         cancel: &crate::cancel::Cancel,
     ) -> Result<ModelResponse, String>;
 
-    /// 流式版 `respond`：`on_delta` 收到的是「用于展示的增量」，**不是**最终结果。
-    ///
-    /// 默认实现退化成一次性回调整段内容，所以 ScriptedModel 和测试里的假模型
-    /// 不用改。适配器只在确认整段协议解析完之后才返回 `ModelResponse`。
     fn respond_stream(
         &mut self,
         snapshot: &Snapshot,
@@ -62,6 +56,72 @@ pub trait Model {
     ) -> Result<ModelResponse, String> {
         let response = self.respond(snapshot, repair, cancel)?;
         on_delta(&response.content);
+        Ok(response)
+    }
+}
+
+/// 实验性模型融合：前沿模型只做一次计划，执行模型负责实际工具循环。
+///
+/// 这个包装器只改模型调用，不改 Agent 的工具/沙箱/journal 路径。规划
+/// 调用发生在第一次 `respond` 内；计划文本会注入执行模型的快照。
+/// 注意：目前计划调用没有单独的 journal 事件，成本只合并进本轮 usage；
+/// 正式启用前必须补 plan 事件与分模型成本。
+pub struct FusedModel {
+    planner: Box<dyn Model + Send>,
+    executor: Box<dyn Model + Send>,
+    planned: bool,
+    plan: String,
+    planning_usage: Option<u64>,
+}
+
+impl FusedModel {
+    pub fn new(planner: Box<dyn Model + Send>, executor: Box<dyn Model + Send>) -> Self {
+        FusedModel {
+            planner,
+            executor,
+            planned: false,
+            plan: String::new(),
+            planning_usage: None,
+        }
+    }
+}
+
+impl Model for FusedModel {
+    fn name(&self) -> &str {
+        "fusion"
+    }
+
+    fn respond(
+        &mut self,
+        snapshot: &Snapshot,
+        repair: Option<&str>,
+        cancel: &crate::cancel::Cancel,
+    ) -> Result<ModelResponse, String> {
+        if !self.planned {
+            let mut planning = snapshot.clone();
+            planning.text.push_str(
+                "\n\n[FUSION PLANNER]\n你是规划者，不要调用工具。请针对上面的任务给出简短、可执行的计划：目标、步骤、涉及文件、验收条件。只输出计划正文。\n[/FUSION PLANNER]\n",
+            );
+            let response = self.planner.respond(&planning, None, cancel)?;
+            self.plan = response.content.trim().to_string();
+            self.planning_usage = response.usage_tokens;
+            self.planned = true;
+            if self.plan.is_empty() {
+                return Err("fusion planner returned an empty plan".to_string());
+            }
+        }
+        let mut executing = snapshot.clone();
+        executing.text.push_str(&format!(
+            "\n\n[FUSION PLAN]\n{}\n[/FUSION PLAN]\n请按这个计划执行；如果计划不可行，先说明原因，不要静默偏离。\n",
+            self.plan
+        ));
+        let mut response = self.executor.respond(&executing, repair, cancel)?;
+        if self.planning_usage.is_some() || response.usage_tokens.is_some() {
+            // 计划调用的 token 已计入同一轮；正式实现应分角色记录。
+            response.usage_tokens = Some(
+                self.planning_usage.unwrap_or(0) + response.usage_tokens.unwrap_or(0),
+            );
+        }
         Ok(response)
     }
 }
