@@ -18,14 +18,16 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 > 0.5.4 记录页支持事件回放（前进/后退/自动播放），无需进入高级界面。
 > 0.5.5 fusion 增加 planner token 上限 `UI_FUSION_MAX_PLANNER_TOKENS`（见 [docs/70](docs/70-v0.5.5.md)）。
 > 0.5.6 `/app` 参数栏新增“必须写入”开关，按轮启用 `require_write`（见 [docs/71](docs/71-v0.5.6.md)）。
-> 0.5.7 左侧会话列表支持搜索，默认每页 20 条，可加载更多（见 [docs/72](docs/72-v0.5.7.md)）。
+> 0.5.7 左侧会话列表支持搜索，默认每页 20 条，可加载更多（见 [docs/72](docs/72-v0.5.7.md)）；
+> fusion planner 预算改为调用前检查（见 [docs/73](docs/73-fusion-budget-precheck.md)）。
 > 最近公开 tag：`v0.5.6`；0.5.7 待发。
 > 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
 > 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
 
 ## 当前状态（2026-12-16）
 
-- **0.5.7**：左侧会话列表支持名称搜索，默认显示 20 条，剩余可“显示更多”。
+- **0.5.7**：左侧会话列表支持名称搜索，默认显示 20 条，剩余可“显示更多”；
+  fusion planner 预算改为调用前检查，避免任务完成后才误报超限。
 - **0.5.6**：`/app` 参数栏“必须写入”按轮设置 `require_write`；
   `POST /api/runconfig` 支持 `requireWrite`，没有成功写入的修改任务判失败。
 - **0.5.5**：`UI_FUSION_MAX_PLANNER_TOKENS` 限制 fusion planner/接管总
