@@ -197,3 +197,9 @@ jobs:
           Start-Sleep -Milliseconds 300
           $left = Get-Process ping -ErrorAction SilentlyContinue
           if ($left) { throw "leaked ping process(es): $($left.Id -join ',')" }
+
+      - name: 浏览器 e2e（/app 工作台）
+        shell: pwsh
+        run: |
+          python --version
+          python tools/browser_e2e.py --ui .\target\release\ui.exe
