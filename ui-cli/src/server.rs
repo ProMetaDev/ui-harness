@@ -1632,8 +1632,8 @@ fn replay_journal_into_hub_impl(
     }
 }
 
-/// 当前任务的只读展示投影。当前实现从 Hub 事件流派生（source=derived）；
-/// 以后增加显式 plan/step 事件时，只需替换这里的推导，不变 /api/runview 契约。
+/// 当前任务的只读展示投影。优先读取 Agent 写入的显式 run/step 事件
+/// （source=events）；旧日志没有这些事件时退回从工具事件推导。
 fn run_view(hub: &Hub) -> Json {
     use std::sync::atomic::Ordering;
     let busy = hub.busy.load(Ordering::SeqCst);
@@ -1645,6 +1645,10 @@ fn run_view(hub: &Hub) -> Json {
     let mut last_turn = String::new();
     let mut last_error = String::new();
     let mut phase = "understand".to_string();
+    let mut saw_step = false;
+    let mut saw_plan = false;
+    let mut step_events = 0u64;
+    let mut last_step = 0u64;
     for (_seq, line) in &log {
         let Ok(ev) = json::parse(line) else { continue };
         event_count += 1;
@@ -1673,6 +1677,23 @@ fn run_view(hub: &Hub) -> Json {
             }
             Some("error") => {
                 last_error = ev.str_at("message").unwrap_or("error").to_string();
+            }
+            Some("journal") => {
+                if ev.str_at("kind") == Some("run/plan") {
+                    saw_plan = true;
+                }
+                if ev.str_at("kind") == Some("run/step") {
+                    if let Some(payload) = ev.get("payload") {
+                        if let Some(next_phase) = payload.str_at("phase") {
+                            phase = next_phase.to_string();
+                        }
+                        if let Some(step) = payload.u64_at("step") {
+                            last_step = step;
+                        }
+                        saw_step = true;
+                        step_events += 1;
+                    }
+                }
             }
             _ => {}
         }
@@ -1727,7 +1748,10 @@ fn run_view(hub: &Hub) -> Json {
         .and_then(|rows| rows.first().cloned());
     let max_steps = *hub.run_max_steps.lock().unwrap();
     Json::obj(vec![
-        ("source", Json::from("derived")),
+        (
+            "source",
+            Json::from(if saw_plan || saw_step { "events" } else { "derived" }),
+        ),
         ("runId", Json::from(format!("run-{}", event_count))),
         ("task", Json::from(if task.is_empty() { "新任务" } else { task.as_str() })),
         ("status", Json::from(status)),
@@ -1742,6 +1766,8 @@ fn run_view(hub: &Hub) -> Json {
             },
         ),
         ("eventCount", Json::from(event_count)),
+        ("stepEvents", Json::from(step_events)),
+        ("lastStep", Json::from(last_step)),
         ("lastTurn", Json::from(last_turn.as_str())),
         ("lastError", Json::from(last_error.as_str())),
         ("waitingApproval", Json::Bool(waiting)),

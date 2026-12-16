@@ -7,7 +7,7 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ---
 
-> **当前版本 0.5.9：会话归档。**
+> **当前版本 0.5.10：RunView 原生事件。**
 > 0.4.0 新增 `ui run --require-write`，并收紧了编辑闭环与评测口径；
 > 0.4.1 修复 `grep(path=<单个文件>)` 命中被静默丢弃的缺陷（见 [docs/61](docs/61-v0.4.1.md)）。
 > 0.4.2 修复 `ui run --help` / `ui verify --help` 被当成真实调用的问题（见 [docs/62](docs/62-v0.4.2.md)）。
@@ -22,12 +22,15 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 > fusion planner 预算改为调用前检查（见 [docs/73](docs/73-fusion-budget-precheck.md)）。
 > 0.5.8 补充 `/app` 浏览器 e2e，修正发布文档元数据，启动稳定性 soak（见 [docs/74](docs/74-v0.5.8.md)）。
 > 0.5.9 会话列表支持归档：日志移入 `.ui/archive/sessions`，不物理删除（见 [docs/75](docs/75-v0.5.9.md)）。
-> 最近公开 tag：`v0.5.8`；0.5.9 待发。
+> 0.5.10 Agent 写 `run/plan` 与 `run/step`；RunView 优先使用这些事件，`source=events`（见 [docs/76](docs/76-v0.5.10.md)）。
+> 最近公开 tag：`v0.5.9`；0.5.10 待发。
 > 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
 > 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
 
 ## 当前状态（2026-12-16）
 
+- **0.5.10**：Agent 每个 turn 写 `run/plan`，每个模型步写 `run/step`；
+  `/api/runview` 优先读取这些事件并返回 `source=events`。
 - **0.5.9**：会话列表支持归档；日志移动到 `.ui/archive/sessions`，
   不物理删除；当前会话、`default` 和非法名不可归档。
 - **0.5.8**：`/app` 浏览器 e2e 覆盖工具切换、写入验收、会话搜索与记录页；

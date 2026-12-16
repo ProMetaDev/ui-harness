@@ -1190,6 +1190,24 @@ impl Agent {
         // 之间崩溃，重启后 Journal 仍保有这次输入建立的威胁状态。
         let safe_input = turn_event.str_at("prompt").unwrap_or("").to_string();
         hooks.on_user(&safe_input);
+        let plan_payload = Json::obj(vec![
+            ("turn", Json::from(turn)),
+            (
+                "plan",
+                Json::Arr(vec![
+                    Json::obj(vec![("id", Json::from("understand")), ("label", Json::from("理解仓库"))]),
+                    Json::obj(vec![("id", Json::from("plan")), ("label", Json::from("计划"))]),
+                    Json::obj(vec![("id", Json::from("edit")), ("label", Json::from("编辑"))]),
+                    Json::obj(vec![("id", Json::from("verify")), ("label", Json::from("验证"))]),
+                    Json::obj(vec![("id", Json::from("review")), ("label", Json::from("审阅"))]),
+                ]),
+            ),
+        ]);
+        self.log_event("run/plan", plan_payload.clone())?;
+        hooks.on_event(&Json::obj(vec![
+            ("kind", Json::from("run/plan")),
+            ("payload", plan_payload),
+        ]));
         self.history.push(Message::user(input));
         let mut steps = 0usize;
         let mut tool_calls = 0usize;
@@ -1449,6 +1467,51 @@ impl Agent {
                 continue;
             }
             empty_replies = 0;
+
+            // Native step event for RunView. It is written at the same point
+            // where the turn's execution decision is made, not reconstructed
+            // from UI delivery later.
+            let step_phase = if response.tool_calls.is_empty() {
+                "review"
+            } else if response.tool_calls.iter().any(|c| {
+                matches!(
+                    c.name.as_str(),
+                    "fs_write" | "fs_edit" | "fs_append" | "patch" | "fs_mv"
+                )
+            }) {
+                "edit"
+            } else if response.tool_calls.iter().any(|c| c.name == "shell") {
+                "verify"
+            } else if response.tool_calls.iter().any(|c| c.name == "todo") {
+                "plan"
+            } else if response.tool_calls.iter().any(|c| {
+                matches!(c.name.as_str(), "fs_read" | "grep" | "tree" | "fs_search")
+            }) {
+                "understand"
+            } else {
+                "edit"
+            };
+            let step_payload = Json::obj(vec![
+                ("turn", Json::from(turn)),
+                ("step", Json::from((steps + 1) as u64)),
+                ("phase", Json::from(step_phase)),
+                ("toolCount", Json::from(response.tool_calls.len() as u64)),
+                (
+                    "tools",
+                    Json::Arr(
+                        response
+                            .tool_calls
+                            .iter()
+                            .map(|c| Json::from(c.name.as_str()))
+                            .collect(),
+                    ),
+                ),
+            ]);
+            self.log_event("run/step", step_payload.clone())?;
+            hooks.on_event(&Json::obj(vec![
+                ("kind", Json::from("run/step")),
+                ("payload", step_payload),
+            ]));
 
             if response.tool_calls.is_empty() {
                 if !pending_writes.is_empty() {
