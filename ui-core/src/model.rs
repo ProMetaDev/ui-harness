@@ -103,14 +103,19 @@ impl FusedModel {
         }
     }
 
-    fn note_planner(&mut self, usage: Option<u64>) -> Result<(), String> {
+    fn note_planner(&mut self, usage: Option<u64>) {
         self.planner_tokens_total = self
             .planner_tokens_total
             .saturating_add(usage.unwrap_or(0));
+    }
+
+    /// 在再次调用 planner 之前检查。已经完成的任务可以正常收尾；
+    /// 只有下一次 planner 调用被预算阻止，避免事后把成功任务判失败。
+    fn check_planner_budget(&self) -> Result<(), String> {
         if let Some(max) = self.max_planner_tokens {
-            if self.planner_tokens_total > max {
+            if self.planner_tokens_total >= max {
                 return Err(format!(
-                    "fusion planner 预算超限：{} > {} tokens（UI_FUSION_MAX_PLANNER_TOKENS）",
+                    "fusion planner 预算已用尽：{} >= {} tokens（UI_FUSION_MAX_PLANNER_TOKENS），拒绝再次调用 planner",
                     self.planner_tokens_total, max
                 ));
             }
@@ -167,8 +172,9 @@ impl Model for FusedModel {
             planning.text.push_str(
                 "\n\n[FUSION PLANNER]\n你是规划者，不要调用工具。请针对上面的任务给出简短、可执行的计划：目标、步骤、涉及文件、验收条件。只输出计划正文，不要粘贴完整实现代码。\n[/FUSION PLANNER]\n",
             );
+            self.check_planner_budget()?;
             let response = self.planner.respond(&planning, None, cancel)?;
-            self.note_planner(response.usage_tokens)?;
+            self.note_planner(response.usage_tokens);
             self.plan = response.content.trim().to_string();
             self.planning_usage = response.usage_tokens;
             self.planned = true;
@@ -191,8 +197,9 @@ impl Model for FusedModel {
             escalation.text.push_str(
                 "\n[FUSION ESCALATION]\nexecutor 已升级失败，你现在是执行者；必须继续用工具完成任务，最终只给简短验收总结。\n",
             );
+            self.check_planner_budget()?;
             let fallback = self.planner.respond(&escalation, repair, cancel)?;
-            self.note_planner(fallback.usage_tokens)?;
+            self.note_planner(fallback.usage_tokens);
             planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
             fallback
         } else {
@@ -209,8 +216,9 @@ impl Model for FusedModel {
                         "\n[FUSION ESCALATION]\nexecutor 调用失败（{}）。你现在接管执行，仍按以下计划完成任务；必须使用工具修改/验证文件，最终只给简短验收总结。\n",
                         e
                     ));
+                    self.check_planner_budget()?;
                     let fallback = self.planner.respond(&escalation, repair, cancel)?;
-                    self.note_planner(fallback.usage_tokens)?;
+                    self.note_planner(fallback.usage_tokens);
                     planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
                     fallback
                 }
@@ -228,8 +236,9 @@ impl Model for FusedModel {
                 "\n\n[FUSION ESCALATION]\nexecutor 没有按协议返回工具调用。你现在接管执行，仍按以下计划完成任务；必须使用工具修改/验证文件，最终只给简短验收总结。\n[FUSION PLAN]\n{}\n[/FUSION PLAN]\n",
                 self.plan
             ));
+            self.check_planner_budget()?;
             let fallback = self.planner.respond(&escalation, repair, cancel)?;
-            self.note_planner(fallback.usage_tokens)?;
+            self.note_planner(fallback.usage_tokens);
             planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
             response = fallback;
         }
@@ -258,8 +267,9 @@ impl Model for FusedModel {
                     "\n\n[PREVIOUS PLAN]\n{}\n[/PREVIOUS PLAN]\n[REVIEW]\n{}\n[/REVIEW]\n请根据审阅意见修订计划，只输出计划正文，不要调用工具。\n",
                     plan, review.content
                 ));
+                self.check_planner_budget()?;
                 let replanned = self.planner.respond(&replanning, None, cancel)?;
-                self.note_planner(replanned.usage_tokens)?;
+                self.note_planner(replanned.usage_tokens);
                 planner_usage =
                     planner_usage.saturating_add(replanned.usage_tokens.unwrap_or(0));
                 let new_plan = replanned.content.trim().to_string();
