@@ -274,8 +274,72 @@ def main():
             or not admin.get("userBody")
         ):
             raise RuntimeError("admin page not mounted: " + repr(admin))
+        # 用户工作台 /app：检查真实 DOM、工具切换、写入验收、会话搜索与记录页。
+        cdp(ws, "Page.navigate", {"url": f"http://127.0.0.1:{port}/app"})
+        time.sleep(0.9)
+        app = evaluate(ws, """(() => ({
+          workbench: !!document.getElementById('workbench'),
+          input: !!document.getElementById('input'),
+          send: !!document.getElementById('send'),
+          tools: document.querySelectorAll('#tools .tool').length,
+          requireWrite: !!document.getElementById('requireWrite'),
+          sessionSearch: !!document.getElementById('sessionSearch'),
+          replay: !!document.getElementById('replayRecord'),
+          title: document.title
+        }))()""")
+        if (
+            not app
+            or not app.get("workbench")
+            or not app.get("input")
+            or not app.get("send")
+            or app.get("tools", 0) < 1
+            or not app.get("requireWrite")
+            or not app.get("sessionSearch")
+            or not app.get("replay")
+        ):
+            raise RuntimeError("/app not mounted: " + repr(app))
+        toggled = evaluate(ws, """(async () => {
+          const tool = document.querySelector('#tools .tool');
+          const before = document.querySelectorAll('#tools .tool.on').length;
+          tool.click();
+          await new Promise(r => setTimeout(r, 350));
+          const after = document.querySelectorAll('#tools .tool.on').length;
+          const toast = document.getElementById('toast').textContent;
+          tool.click();
+          await new Promise(r => setTimeout(r, 250));
+          const restore = document.querySelectorAll('#tools .tool.on').length;
+          const rw = document.getElementById('requireWrite');
+          rw.click();
+          await new Promise(r => setTimeout(r, 350));
+          const rwOn = rw.checked;
+          const rwToast = document.getElementById('toast').textContent;
+          rw.click();
+          await new Promise(r => setTimeout(r, 250));
+          return {before, after, toast, restore, rwOn, rwToast};
+        })()""")
+        if (
+            not toggled
+            or toggled.get("after") != toggled.get("before") - 1
+            or toggled.get("restore") != toggled.get("before")
+            or not toggled.get("rwOn")
+            or "工具" not in toggled.get("toast", "")
+            or "写入验收" not in toggled.get("rwToast", "")
+        ):
+            raise RuntimeError("/app controls did not work: " + repr(toggled))
+        record = evaluate(ws, """(async () => {
+          document.getElementById('auditBtn').click();
+          await new Promise(r => setTimeout(r, 350));
+          const open = !document.getElementById('recordView').hidden;
+          const workbench = document.getElementById('workbench').hidden;
+          const replay = !!document.getElementById('replayRecord');
+          document.getElementById('recordBack').click();
+          await new Promise(r => setTimeout(r, 200));
+          return {open, workbench, replay, back: !document.getElementById('workbench').hidden};
+        })()""")
+        if not record or not record.get("open") or not record.get("workbench") or not record.get("replay") or not record.get("back"):
+            raise RuntimeError("record view did not open/close: " + repr(record))
         print(
-            f"PASS browser e2e: title={value.get('title')} diff=ok focus=ok trap=ok budget=ok mood=ok admin=ok forms=ok"
+            f"PASS browser e2e: title={value.get('title')} diff=ok focus=ok trap=ok budget=ok mood=ok admin=ok forms=ok app=ok tools=ok require-write=ok record=ok"
         )
         return 0
     finally:
