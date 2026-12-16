@@ -170,6 +170,14 @@
       wrap.appendChild(title); wrap.appendChild(sub);
       const time = document.createElement('time'); time.textContent = s.current ? 'now' : '';
       b.appendChild(dot); b.appendChild(wrap); b.appendChild(time);
+      if (!s.current && s.name !== 'default') {
+        const arch = document.createElement('button');
+        arch.type = 'button'; arch.className = 'task-archive';
+        arch.textContent = '归档'; arch.title = '归档会话（保留日志文件）';
+        arch.setAttribute('aria-label', '归档会话 ' + (s.name || ''));
+        arch.addEventListener('click', (e) => { e.stopPropagation(); archiveSession(s.name); });
+        b.appendChild(arch);
+      }
       b.addEventListener('click', () => switchSession(s.name));
       box.appendChild(b);
     });
@@ -185,6 +193,16 @@
       more.onclick = () => { state.sessionLimit += 20; renderTasks(); };
       box.appendChild(more);
     }
+  }
+  async function archiveSession(name) {
+    if (!name) return;
+    if (!window.confirm('归档会话「' + name + '」？归档后不再显示在列表，日志保留在 .ui/archive/。')) return;
+    try {
+      await json('/api/session/archive', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({name})});
+      state.sessions = state.sessions.filter((s) => s.name !== name);
+      renderTasks();
+      toast('会话已归档');
+    } catch (e) { toast('归档失败：' + e.message); }
   }
   async function switchSession(name) {
     try {

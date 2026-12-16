@@ -2714,6 +2714,60 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
             *hub.pending_session.lock().unwrap() = Some(name);
             json_response(&mut stream, "{\"ok\":true}")
         }
+        ("POST", "/api/session/archive") => {
+            let value = json::parse(body.trim()).unwrap_or(Json::Null);
+            let name = value.str_at("name").unwrap_or("").to_string();
+            if !valid_session(&name) {
+                return json_response(&mut stream, "{\"ok\":false,\"reason\":\"非法会话名\"}");
+            }
+            let current = hub.session.lock().unwrap().clone();
+            if name == "default" || name == current {
+                return json_response(
+                    &mut stream,
+                    "{\"ok\":false,\"reason\":\"不能归档当前会话或 default\"}",
+                );
+            }
+            let path = session_file(&hub.workspace, &name);
+            if !path.exists() {
+                return json_response(&mut stream, "{\"ok\":false,\"reason\":\"会话不存在\"}");
+            }
+            let archive = hub.workspace.join(".ui").join("archive").join("sessions");
+            if let Err(e) = std::fs::create_dir_all(&archive) {
+                return json_response_status(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    &Json::obj(vec![
+                        ("ok", Json::Bool(false)),
+                        ("reason", Json::from(format!("创建归档目录失败: {}", e))),
+                    ])
+                    .to_compact(),
+                );
+            }
+            let mut target = archive.join(format!("{}.jsonl", name));
+            if target.exists() {
+                target = archive.join(format!("{}-{}.jsonl", name, ui_core::time::now_ms()));
+            }
+            match std::fs::rename(&path, &target) {
+                Ok(()) => json_response(
+                    &mut stream,
+                    &Json::obj(vec![
+                        ("ok", Json::Bool(true)),
+                        ("archived", Json::from(name.as_str())),
+                        ("path", Json::from(target.to_string_lossy().as_ref())),
+                    ])
+                    .to_compact(),
+                ),
+                Err(e) => json_response_status(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    &Json::obj(vec![
+                        ("ok", Json::Bool(false)),
+                        ("reason", Json::from(format!("归档失败: {}", e))),
+                    ])
+                    .to_compact(),
+                ),
+            }
+        }
         ("GET", "/api/checkpoints") => match ui_core::checkpoint::list(&hub.workspace) {
             Ok(rows) => json_response(&mut stream, &Json::Arr(rows).to_compact()),
             Err(e) => json_response_status(
