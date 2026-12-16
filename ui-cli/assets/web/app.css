@@ -603,6 +603,22 @@ svg {
   color: var(--ink);
 }
 
+.session-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 9px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.session-search::placeholder { color: var(--faint); }
+.session-search:focus { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
+
 .side-empty {
   padding: 5px 6px;
   color: var(--faint);

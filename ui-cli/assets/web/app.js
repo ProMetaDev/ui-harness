@@ -8,6 +8,7 @@
     meta: null, ready: null, sessions: [], busy: false, seq: 0,
     eventLog: [], approvalSeq: 0, checkpoint: '', changes: null,
     treePath: '', messageCount: 0, lastTurn: null,
+    sessionQuery: '', sessionLimit: 20,
     failed: false, lastTask: '', lastError: ''
   };
   let es = null;
@@ -156,7 +157,10 @@
   function renderTasks() {
     const box = $('#tasks'); if (!box) return;
     box.textContent = '';
-    state.sessions.forEach((s) => {
+    const query = String(state.sessionQuery || '').trim().toLowerCase();
+    const filtered = state.sessions.filter((s) => !query || String(s.name || 'default').toLowerCase().includes(query));
+    const visible = filtered.slice(0, state.sessionLimit);
+    visible.forEach((s) => {
       const b = document.createElement('div');
       b.className = 'task-row' + (s.current ? ' active' : '');
       const dot = document.createElement('span'); dot.className = 'dot done';
@@ -169,9 +173,17 @@
       b.addEventListener('click', () => switchSession(s.name));
       box.appendChild(b);
     });
-    if (!state.sessions.length) {
-      const e = document.createElement('div'); e.className = 'side-empty'; e.textContent = '还没有任务';
+    if (!visible.length) {
+      const e = document.createElement('div'); e.className = 'side-empty';
+      e.textContent = query ? '没有匹配的会话' : '还没有任务';
       box.appendChild(e);
+    } else if (filtered.length > visible.length) {
+      const more = document.createElement('button');
+      more.type = 'button'; more.className = 'btn ghost';
+      more.textContent = '显示更多（' + visible.length + '/' + filtered.length + '）';
+      more.style.cssText = 'width:100%;margin-top:6px';
+      more.onclick = () => { state.sessionLimit += 20; renderTasks(); };
+      box.appendChild(more);
     }
   }
   async function switchSession(name) {
@@ -660,6 +672,14 @@
   }
 
   /* ---------- boot ---------- */
+  const sessionSearch = $('#sessionSearch');
+  if (sessionSearch) {
+    sessionSearch.addEventListener('input', () => {
+      state.sessionQuery = sessionSearch.value || '';
+      state.sessionLimit = 20;
+      renderTasks();
+    });
+  }
   const maxSteps = $('#maxSteps');
   if (maxSteps) {
     maxSteps.addEventListener('change', async () => {
