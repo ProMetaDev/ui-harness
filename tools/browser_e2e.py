@@ -17,6 +17,13 @@ import tempfile
 import time
 import urllib.request
 
+# Windows CI 的控制台往往还是 cp1252；页面标题/提示含中文时 print 会失败。
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHROME_CANDIDATES = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
