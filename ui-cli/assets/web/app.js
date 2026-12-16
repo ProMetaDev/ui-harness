@@ -455,6 +455,42 @@
       } catch (e) { toast('撤销失败：' + e.message); }
     };
   }
+  function openProjectPicker() {
+    openModal('打开项目', '启动独立的 ui serve 并在新标签页打开', '', false);
+    const body = $('#modalBody');
+    body.textContent = '';
+    const label = document.createElement('label');
+    label.style.cssText = 'display:block;font-size:12px;color:var(--muted);margin-bottom:6px';
+    label.textContent = '项目文件夹路径';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = 'projectPathInput';
+    input.placeholder = '/path/to/project 或 C:\\path\\to\\project';
+    input.style.cssText = 'width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px';
+    const hint = document.createElement('p');
+    hint.style.cssText = 'margin:9px 0 0;color:var(--muted);font-size:12px;line-height:1.55';
+    hint.textContent = '当前窗口不会被替换；新窗口使用同一套模型启动参数和该项目的 .ui 配置。';
+    body.appendChild(label); body.appendChild(input); body.appendChild(hint);
+    $('#modalFoot').innerHTML = '<span class="hint" id="projectPickerHint"></span>' +
+      '<button class="btn" id="projectCancel">取消</button>' +
+      '<button class="btn" id="projectOpen">打开</button>';
+    const open = async () => {
+      const path = input.value.trim();
+      if (!path) { hint.textContent = '请输入项目路径'; input.focus(); return; }
+      $('#projectPickerHint').textContent = '正在启动…';
+      try {
+        const d = await json('/api/project/open', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({path})});
+        const tab = window.open(d.url, '_blank', 'noopener');
+        if (!tab) { hint.textContent = '已启动，但浏览器拦截了新窗口：' + d.url; return; }
+        closeModal();
+        toast('已在新标签页打开项目');
+      } catch (e) { hint.textContent = '打开失败：' + e.message; }
+    };
+    $('#projectCancel').onclick = closeModal;
+    $('#projectOpen').onclick = open;
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); open(); } });
+    input.focus();
+  }
   async function openRecord() {
     await refreshRun();
     const wb = $('#workbench'), rv = $('#recordView');
@@ -826,6 +862,8 @@
   $('#input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#overlay').hidden) closeModal(); });
   setBusy(false);
+  const projectBtn = $('#projectBtn');
+  if (projectBtn) projectBtn.onclick = openProjectPicker;
   loadMeta().then(() => {
     connect();
     refreshRun();

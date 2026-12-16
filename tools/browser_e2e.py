@@ -292,6 +292,7 @@ def main():
           requireWrite: !!document.getElementById('requireWrite'),
           sessionSearch: !!document.getElementById('sessionSearch'),
           replay: !!document.getElementById('replayRecord'),
+          projectPicker: !!document.getElementById('projectBtn'),
           title: document.title
         }))()""")
         if (
@@ -303,6 +304,7 @@ def main():
             or not app.get("requireWrite")
             or not app.get("sessionSearch")
             or not app.get("replay")
+            or not app.get("projectPicker")
         ):
             raise RuntimeError("/app not mounted: " + repr(app))
         toggled = evaluate(ws, """(async () => {

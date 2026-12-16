@@ -5,6 +5,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
@@ -2444,6 +2445,35 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
             json_response(&mut stream, &with_splash.to_compact())
         }
         // 侧栏用的元信息：工具、技能、模式、工作区根
+        ("POST", "/api/project/open") => {
+            let value = json::parse(body.trim()).unwrap_or(Json::Null);
+            let raw = value.str_at("path").unwrap_or("").trim().to_string();
+            if raw.is_empty() {
+                return json_response_status(
+                    &mut stream,
+                    "400 Bad Request",
+                    "{\"ok\":false,\"error\":\"path required\"}",
+                );
+            }
+            let raw_path = if std::path::Path::new(&raw).is_absolute() {
+                raw
+            } else {
+                hub.workspace.join(raw).to_string_lossy().to_string()
+            };
+            match open_project_url(&raw_path) {
+                Ok(url) => json_response(
+                    &mut stream,
+                    &Json::obj(vec![("ok", Json::Bool(true)), ("url", Json::from(url.as_str()))])
+                        .to_compact(),
+                ),
+                Err(e) => json_response_status(
+                    &mut stream,
+                    "400 Bad Request",
+                    &Json::obj(vec![("ok", Json::Bool(false)), ("error", Json::from(e))])
+                        .to_compact(),
+                ),
+            }
+        }
         ("GET", "/api/providers") => {
             let path = providers::default_path(&hub.workspace);
             let out = if !path.exists() {
@@ -4103,6 +4133,74 @@ fn valid_session(name: &str) -> bool {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
         && ui_core::secrets::find(name).is_empty()
+}
+
+fn open_project_url(raw_path: &str) -> Result<String, String> {
+    let raw = raw_path.trim();
+    if raw.is_empty() {
+        return Err("项目路径不能为空".to_string());
+    }
+    let path = std::fs::canonicalize(raw)
+        .map_err(|e| format!("项目路径不可访问: {} ({})", raw, e))?;
+    if !path.is_dir() {
+        return Err(format!("不是目录: {}", path.display()));
+    }
+    let port = {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .map_err(|e| format!("找不到可用端口: {}", e))?;
+        listener
+            .local_addr()
+            .map_err(|e| format!("读取端口失败: {}", e))?
+            .port()
+    };
+    let cwd = std::env::current_dir().map_err(|e| format!("读取当前目录失败: {}", e))?;
+    let mut child_args: Vec<std::ffi::OsString> = Vec::new();
+    let mut args = std::env::args_os().skip(1);
+    while let Some(arg) = args.next() {
+        let s = arg.to_string_lossy().to_string();
+        if matches!(
+            s.as_str(),
+            "--workspace" | "--port" | "--session" | "--journal" | "--providers"
+        ) {
+            let _ = args.next();
+            continue;
+        }
+        if s.starts_with("--workspace=")
+            || s.starts_with("--port=")
+            || s.starts_with("--session=")
+            || s.starts_with("--journal=")
+            || s.starts_with("--providers=")
+        {
+            continue;
+        }
+        if s == "--mock" {
+            if let Some(value) = args.next() {
+                let mut mock = std::path::PathBuf::from(&value);
+                if mock.is_relative() {
+                    mock = cwd.join(mock);
+                }
+                child_args.push("--mock".into());
+                child_args.push(mock.into_os_string());
+            }
+            continue;
+        }
+        child_args.push(arg);
+    }
+    child_args.push("--workspace".into());
+    child_args.push(path.clone().into_os_string());
+    child_args.push("--port".into());
+    child_args.push(port.to_string().into());
+    let exe = std::env::current_exe().map_err(|e| format!("找不到 ui 可执行文件: {}", e))?;
+    Command::new(exe)
+        .args(&child_args)
+        .current_dir(&path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("启动项目服务失败: {}", e))?;
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    Ok(format!("http://127.0.0.1:{}/app", port))
 }
 
 fn provider_model(
