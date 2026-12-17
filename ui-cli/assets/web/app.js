@@ -204,10 +204,31 @@
       toast('会话已归档');
     } catch (e) { toast('归档失败：' + e.message); }
   }
+  async function createSession() {
+    const raw = window.prompt('新会话名称（字母、数字、-、_，最多 64 字符）');
+    if (!raw) return;
+    const name = raw.trim();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) {
+      toast('会话名只能包含字母、数字、-、_，且不能为空');
+      return;
+    }
+    try {
+      await json('/api/session/new', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({name})});
+      if (!state.sessions.some((s) => s.name === name)) {
+        state.sessions.push({name, events:0, current:false});
+      }
+      state.sessionLimit = Math.max(state.sessionLimit, state.sessions.length);
+      renderTasks();
+      await switchSession(name);
+      toast('已新建会话');
+    } catch (e) { toast('新建会话失败：' + e.message); }
+  }
   async function switchSession(name) {
     try {
       await json('/api/session', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({name})});
       state.seq = 0; state.messageCount = 0; state.messagesClear = true; $('#messages').textContent = '';
+      state.sessions.forEach((s) => { s.current = s.name === name; });
+      renderTasks();
       showWelcome();
       if (es) es.close();
       connect();
@@ -496,6 +517,9 @@
     const wb = $('#workbench'), rv = $('#recordView');
     if (!rv) return;
     wb.hidden = true; rv.hidden = false;
+    const nr = $('#navRecord'), nw = $('#navWorkbench');
+    if (nr) nr.classList.add('active');
+    if (nw) nw.classList.remove('active');
     renderRecord();
     rv.scrollTop = 0;
   }
@@ -503,6 +527,9 @@
     const wb = $('#workbench'), rv = $('#recordView');
     if (!wb || !rv) return;
     rv.hidden = true; wb.hidden = false;
+    const nr = $('#navRecord'), nw = $('#navWorkbench');
+    if (nr) nr.classList.remove('active');
+    if (nw) nw.classList.add('active');
   }
   function eventSummary(ev) {
     if (ev.type === 'user') return ev.text || '';
@@ -770,6 +797,8 @@
   $('#reviewBtn').onclick = () => { if (state.changes) openReview(); else { refreshRun().then(openReview); } };
   $('#auditBtn').onclick = openRecord;
   $('#navRecord').onclick = openRecord;
+  const navWorkbench = $('#navWorkbench');
+  if (navWorkbench) navWorkbench.onclick = closeRecord;
   const recordBack = $('#recordBack');
   if (recordBack) recordBack.onclick = closeRecord;
   const exportRecord = $('#exportRecord');
@@ -864,6 +893,15 @@
   setBusy(false);
   const projectBtn = $('#projectBtn');
   if (projectBtn) projectBtn.onclick = openProjectPicker;
+  const workspaceCard = $('#workspaceCard');
+  if (workspaceCard) {
+    workspaceCard.onclick = openProjectPicker;
+    workspaceCard.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProjectPicker(); }
+    };
+  }
+  const newSessionBtn = $('#newSessionBtn');
+  if (newSessionBtn) newSessionBtn.onclick = createSession;
   loadMeta().then(() => {
     connect();
     refreshRun();

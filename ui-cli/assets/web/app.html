@@ -10,8 +10,8 @@
 <div class="app">
   <header class="topbar">
     <div class="brand"><span class="brand-mark">UI</span>Harness<small>for developers</small></div>
-    <nav class="topnav" aria-label="主导航"><button class="active">工作台</button><button id="navRecord">记录</button></nav>
-    <button class="project" id="projectBtn" aria-label="项目"><span class="dot done"></span><span class="repo" id="projectName">工作区</span><span class="branch" id="projectBranch">/ main</span></button>
+    <nav class="topnav" aria-label="主导航"><button class="active" id="navWorkbench">工作台</button><button id="navRecord">记录</button></nav>
+    <button class="project" id="projectBtn" aria-label="项目"><span class="dot done"></span><span class="repo" id="projectName">工作区</span><span class="branch" id="projectBranch">/ 本地</span></button>
     <span class="spacer"></span>
     <a class="btn ghost" href="/advanced" title="完整审计界面" style="text-decoration:none">高级界面</a>
     <div class="avatar">UI</div>
@@ -21,18 +21,18 @@
     <aside class="left" aria-label="工作区">
       <div class="side-section">
         <div class="side-label">工作区</div>
-        <div class="workspace-card"><span class="repo-box">ax</span><div><b id="wsName">工作区</b><small id="wsPath">正在读取…</small></div><span class="chev">⌄</span></div>
+        <div class="workspace-card" id="workspaceCard" role="button" tabindex="0" aria-label="打开项目" title="打开项目"><span class="repo-box">ax</span><div><b id="wsName">工作区</b><small id="wsPath">正在读取…</small></div><span class="chev">⌄</span></div>
       </div>
       <div class="side-section">
         <div class="side-label">工具 <span class="more">⋯</span></div>
         <div class="tool-grid" id="tools"></div>
       </div>
       <div class="side-section">
-        <div class="side-label">文件 <span class="more">＋</span></div>
+        <div class="side-label">文件</div>
         <div class="tree" id="tree"></div>
       </div>
       <div class="side-section">
-        <div class="side-label">任务 <span class="more">＋</span></div>
+        <div class="side-label">任务 <button class="more" id="newSessionBtn" type="button" title="新建会话" aria-label="新建会话">＋</button></div>
         <input id="sessionSearch" class="session-search" type="search" placeholder="搜索会话" aria-label="搜索会话">
         <div id="tasks"></div>
       </div>
@@ -41,7 +41,7 @@
     <main class="center">
       <div class="center-head">
         <div class="task-title-row">
-          <div><div class="eyebrow"><b id="crumbProject">axios</b> / main · 本地工作区</div><h1 id="taskTitle">新任务</h1></div>
+          <div><div class="eyebrow"><b id="crumbProject">工作区</b> · 本地工作区</div><h1 id="taskTitle">新任务</h1></div>
           <div class="head-actions"><button class="btn ghost" id="stopBtn" disabled>停止</button><button class="btn primary" id="reviewBtn" disabled>审阅修改</button></div>
         </div>
         <div class="param-bar" aria-label="任务参数">

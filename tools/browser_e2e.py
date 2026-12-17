@@ -293,6 +293,8 @@ def main():
           sessionSearch: !!document.getElementById('sessionSearch'),
           replay: !!document.getElementById('replayRecord'),
           projectPicker: !!document.getElementById('projectBtn'),
+          workspaceCard: !!document.getElementById('workspaceCard'),
+          newSession: !!document.getElementById('newSessionBtn'),
           title: document.title
         }))()""")
         if (
@@ -305,6 +307,8 @@ def main():
             or not app.get("sessionSearch")
             or not app.get("replay")
             or not app.get("projectPicker")
+            or not app.get("workspaceCard")
+            or not app.get("newSession")
         ):
             raise RuntimeError("/app not mounted: " + repr(app))
         toggled = evaluate(ws, """(async () => {
