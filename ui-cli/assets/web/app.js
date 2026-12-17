@@ -436,7 +436,7 @@
     $('#fileCrumbs').textContent = activeFile.split('/').join('  ›  ');
     $('#fileCrumbs').title = activeFile;
     $('#fileInfo').textContent = tab.info;
-    $('#fileMode').textContent = fileEditing ? '编辑中' : '只读';
+    $('#fileMode').textContent = fileEditing ? ('编辑中' + (tab.dirty ? ' · 未保存' : '')) : '只读';
     $('#fileSource').hidden = fileEditing;
     $('#fileEditor').hidden = !fileEditing;
     $('#fileEditBtn').hidden = fileEditing;
@@ -444,6 +444,7 @@
     $('#fileCancelBtn').hidden = !fileEditing;
     if (fileEditing) {
       $('#fileEditor').value = tab.text;
+      $('#fileSaveBtn').disabled = !tab.dirty;
     } else {
       $('#fileCode').textContent = tab.text;
       $('#fileLines').textContent = tab.lines;
@@ -482,7 +483,7 @@
     if (input) { input.focus(); input.select(); }
   }
   async function openFile(path) {
-    const tab = {text:'', lines:'', info:'读取中…'};
+    const tab = {text:'', lines:'', info:'读取中…', dirty:false};
     fileTabs.set(path, tab);
     activeFile = path;
     fileEditing = false;
@@ -524,12 +525,20 @@
       tab.text = content;
       tab.lines = content.split(/\r\n?|\n/).map((_, i) => i + 1).join('\n');
       tab.info = (d.bytes || content.length) + ' 字节';
+      tab.dirty = false;
       fileEditing = false;
       renderFile();
       toast('文件已保存');
     } catch (e) { toast('保存失败：' + e.message); }
     finally { fileSaveBtn.disabled = false; }
   };
+  const fileEditor = $('#fileEditor');
+  if (fileEditor) fileEditor.addEventListener('input', () => {
+    const tab = fileTabs.get(activeFile); if (!tab) return;
+    tab.dirty = fileEditor.value !== tab.text;
+    $('#fileMode').textContent = '编辑中' + (tab.dirty ? ' · 未保存' : '');
+    $('#fileSaveBtn').disabled = !tab.dirty;
+  });
   const fileFindBtn = $('#fileFindBtn');
   if (fileFindBtn) fileFindBtn.onclick = openFind;
   const fileFindClose = $('#fileFindClose');
@@ -1478,6 +1487,10 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !$('#fileViewer').hidden) {
       e.preventDefault();
       openFind();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !$('#fileViewer').hidden) {
+      e.preventDefault();
+      if (!$('#fileSaveBtn').hidden && !$('#fileSaveBtn').disabled) $('#fileSaveBtn').click();
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
