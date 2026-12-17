@@ -9,6 +9,14 @@
 use crate::json::{self, Json};
 use crate::prompt::Snapshot;
 
+fn model_timeout_secs() -> u64 {
+    std::env::var("UI_MODEL_TIMEOUT_SEC")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(180)
+}
+
 #[derive(Debug, Clone)]
 pub struct ToolCall {
     pub id: String,
@@ -676,10 +684,10 @@ impl Model for ExternalModel {
             match child.try_wait() {
                 Ok(Some(s)) => break s,
                 Ok(None) => {
-                    if started.elapsed().as_secs() > 180 {
+                    if started.elapsed().as_secs() > model_timeout_secs() {
                         let _ = child.kill();
                         let _ = child.wait();
-                        return Err("模型进程超时（180s）".to_string());
+                        return Err(format!("模型进程超时（{}s）", model_timeout_secs()));
                     }
                     std::thread::sleep(std::time::Duration::from_millis(25));
                 }
@@ -763,10 +771,10 @@ impl Model for ExternalModel {
                 match child.try_wait() {
                     Ok(Some(_)) => break,
                     Ok(None) => {
-                        if started.elapsed().as_secs() > 180 {
+                        if started.elapsed().as_secs() > model_timeout_secs() {
                             let _ = child.kill();
                             let _ = child.wait();
-                            return Err("模型进程超时（180s）".to_string());
+                            return Err(format!("模型进程超时（{}s）", model_timeout_secs()));
                         }
                         std::thread::sleep(std::time::Duration::from_millis(10));
                     }
@@ -781,10 +789,10 @@ impl Model for ExternalModel {
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     // 进程退出后子线程会读到 EOF，随后 channel 断开；在那之前
                     // 只超时才算失败（不能用 try_wait 提前退出，否则会漏掉尾巴）。
-                    if started.elapsed().as_secs() > 180 {
+                    if started.elapsed().as_secs() > model_timeout_secs() {
                         let _ = child.kill();
                         let _ = child.wait();
-                        return Err("模型进程超时（180s）".to_string());
+                        return Err(format!("模型进程超时（{}s）", model_timeout_secs()));
                     }
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
