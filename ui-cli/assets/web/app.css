@@ -554,3 +554,51 @@ button.task-tree-node:hover { color: var(--signal); }
 .tool-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tool-info small { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--muted); font: 400 10px/1.45 var(--sans); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .tool-group .tool:disabled, .tool-actions button:disabled { opacity: .55; cursor: progress; }
+
+/* Audit rail: one chain, one trace */
+.flow { display: none; }
+.rail-kicker { margin-left: auto; color: var(--console-muted); font: 9px/1.4 var(--mono); letter-spacing: .16em; }
+.chain-strip { margin: 10px 0 2px; padding: 9px 0 0; border-top: 1px solid var(--console-line); }
+.chain-head, .chain-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--console-muted); font: 9px/1.4 var(--mono); letter-spacing: .12em; }
+.chain-head { color: var(--console-ink); }
+.chain-label { color: var(--console-muted); }
+.chain-status { color: var(--console-muted); }
+.chain-status.verified { color: var(--signal); }
+.chain-status.live { color: var(--signal); }
+.chain-status.error { color: var(--amber); }
+.chain-blocks { position: relative; display: flex; align-items: center; gap: 4px; height: 28px; margin: 8px 0 7px; }
+.chain-blocks::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed var(--console-line); }
+.chain-block { position: relative; flex: 1 1 0; min-width: 3px; height: 12px; border: 1px solid var(--console-line); background: transparent; transform-origin: center; animation: chain-pop .42s ease both; }
+.chain-block.verified { border-color: var(--signal); background: color-mix(in srgb, var(--signal) 54%, transparent); }
+.chain-block.pending { opacity: .55; }
+.chain-block:last-child { background: var(--signal); border-color: var(--signal); box-shadow: 0 0 8px color-mix(in srgb, var(--signal) 28%, transparent); }
+.chain-empty { position: relative; color: var(--console-muted); font: 9px/1 var(--mono); letter-spacing: .18em; padding: 3px 6px; border: 1px dashed var(--console-line); background: var(--console); }
+.chain-foot { opacity: .8; }
+.chain-foot #chainCount { color: var(--console-muted); }
+
+/* Motion: quiet signal, not decoration */
+.workbench > .right { animation: rail-in .55s cubic-bezier(.2,.8,.2,1) both; }
+.msg { animation: msg-in .28s ease both; }
+.modal { animation: modal-in .18s ease both; }
+.palette-box { animation: palette-in .18s ease both; }
+.tour-card { animation: tour-in .2s ease both; }
+.file-viewer { animation: file-in .24s ease both; }
+.record-view { animation: record-in .24s ease both; }
+.btn, .icon-btn, .tool, .file-tab, .workspace-choice, .file-row, .file-tab-name, input, select, textarea { transition: background-color .16s ease, border-color .16s ease, color .16s ease, opacity .16s ease, transform .16s ease; }
+.btn:active, .icon-btn:active, .workspace-choice:active, .file-tab:active { transform: translateY(1px); }
+#runDot.running { animation: dot-pulse 1.15s ease-in-out infinite; }
+#runDot.waiting { animation: dot-pulse 1.7s ease-in-out infinite; }
+.workbench > .right { background-size: 22px 22px; animation: rail-in .55s cubic-bezier(.2,.8,.2,1) both, grid-drift 28s linear infinite; }
+@keyframes rail-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@keyframes grid-drift { from { background-position: 0 0, 0 0; } to { background-position: 22px 22px, 22px 22px; } }
+@keyframes msg-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(5px) scale(.995); } to { opacity: 1; transform: none; } }
+@keyframes palette-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes tour-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes file-in { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+@keyframes record-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes chain-pop { from { opacity: 0; transform: scaleY(.25); } to { opacity: 1; transform: none; } }
+@keyframes dot-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
