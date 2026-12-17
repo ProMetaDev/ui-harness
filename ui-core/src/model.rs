@@ -51,6 +51,8 @@ impl ModelResponse {
 
 pub trait Model {
     fn name(&self) -> &str;
+    /// 每轮开始时重置模型内部的状态；默认不做事，供多轮编排实现覆盖。
+    fn on_turn_start(&mut self, _turn: u64) {}
     fn respond(
         &mut self,
         snapshot: &Snapshot,
@@ -167,6 +169,16 @@ fn compact_planning_snapshot(snapshot: &Snapshot) -> Snapshot {
 impl Model for FusedModel {
     fn name(&self) -> &str {
         "fusion"
+    }
+
+    fn on_turn_start(&mut self, _turn: u64) {
+        // 每个 turn 都要重新规划；不能把上一轮的计划、审阅次数或升级状态带进下一轮。
+        self.planned = false;
+        self.plan.clear();
+        self.planning_usage = None;
+        self.reviews = 0;
+        self.revisions = 0;
+        self.escalated = false;
     }
 
     fn respond(
@@ -288,9 +300,23 @@ impl Model for FusedModel {
                         "\n\n[FUSION PLAN]\n{}\n[/FUSION PLAN]\n你是执行者。请严格按修订后的计划执行；必须用工具真正修改文件并验证，最终只给简短验收总结。\n",
                         self.plan
                     ));
-                    response = self.executor.respond(&retry, repair, cancel)?;
-                    executor_usage =
-                        executor_usage.saturating_add(response.usage_tokens.unwrap_or(0));
+                    if self.escalated {
+                        // executor 已经协议失败并由 planner 接管；重规划后不能
+                        // 再退回同一个坏 executor。
+                        let mut escalation = retry.clone();
+                        escalation.text.push_str(
+                            "\n[FUSION ESCALATION]\nexecutor 已失败，请 planner 作为执行者继续修订计划；必须使用工具修改并验证文件。\n",
+                        );
+                        self.check_planner_budget()?;
+                        let fallback = self.planner.respond(&escalation, repair, cancel)?;
+                        self.note_planner(fallback.usage_tokens);
+                        planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
+                        response = fallback;
+                    } else {
+                        response = self.executor.respond(&retry, repair, cancel)?;
+                        executor_usage =
+                            executor_usage.saturating_add(response.usage_tokens.unwrap_or(0));
+                    }
                 }
             }
         }

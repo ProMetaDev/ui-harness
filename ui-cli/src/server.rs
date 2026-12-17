@@ -105,6 +105,10 @@ struct Hub {
     mode: Mutex<ui_core::Mode>,
     /// 下一轮的最大步数覆盖；None = 使用启动参数
     run_max_steps: Mutex<Option<usize>>,
+    /// 启动时的 max_steps / require_write / provider，用于 null / 0 恢复基线。
+    max_steps_base: Mutex<usize>,
+    require_write_base: Mutex<bool>,
+    provider_base: Mutex<Option<String>>,
     /// 启动时捕获的完整工具集（含插件/MCP），用于每轮恢复后再过滤。
     tools_base: Mutex<Vec<ui_core::tools::Tool>>,
     /// 下一轮的工具白名单；None = 全部工具（启动时的基线）
@@ -1810,6 +1814,9 @@ pub fn serve(
     check_trusted_proxy_secret(trusted_proxy, trusted_proxy_secret)?;
     let mut hub0 = Hub::default();
     hub0.tools_base = Mutex::new(agent.tools.clone());
+    hub0.max_steps_base = Mutex::new(agent.max_steps);
+    hub0.require_write_base = Mutex::new(agent.require_write);
+    hub0.provider_base = Mutex::new(Some(agent.model.name().to_string()));
     hub0.bench = bench.map(str::to_string);
     hub0.trusted_proxy = trusted_proxy.map(str::to_string);
     hub0.trusted_proxy_secret = trusted_proxy_secret
@@ -1933,7 +1940,20 @@ pub fn serve(
                 // 队列为准：排队中被取消的任务已被 cancel_task 摘走，这里拿不到就是空闲。
                 let task = match hub.take_queued() {
                     Some(t) => t,
-                    None => continue,
+                    None => {
+                        // 空闲时也能切换会话：POST /api/session 发 wake 信号，
+                        // worker 在真正有消息前把 Agent/Hub 切到目标日志。
+                        let pending = hub.pending_session.lock().unwrap().clone();
+                        if let Some(name) = pending {
+                            if let Err(e) = switch_agent_to_task_session(&mut agent, &hub, &name) {
+                                hub.push(Json::obj(vec![
+                                    ("type", Json::from("error")),
+                                    ("message", Json::from(e)),
+                                ]));
+                            }
+                        }
+                        continue;
+                    }
                 };
                 hub.busy.store(true, Ordering::SeqCst);
                 agent.mode = *hub_lock(&hub.mode);
@@ -1980,9 +2000,11 @@ pub fn serve(
                 }
                 // 按轮参数：最大步数在下一次 run 前应用；其余启动参数仍由
                 // CLI 决定，页面不伪装可调。
-                if let Some(n) = *hub.run_max_steps.lock().unwrap() {
-                    agent.max_steps = n;
-                }
+                agent.max_steps = hub
+                    .run_max_steps
+                    .lock()
+                    .unwrap()
+                    .unwrap_or_else(|| *hub.max_steps_base.lock().unwrap());
                 // 每轮从启动基线恢复，再按页面选择过滤；插件/MCP 工具也在
                 // 基线里，不能因一次过滤永久丢失。
                 agent.tools = hub.tools_base.lock().unwrap().clone();
@@ -1993,10 +2015,18 @@ pub fn serve(
                     if let Ok(model) = provider_model(&hub.workspace, &name) {
                         agent.model = model;
                     }
+                } else if let Some(base) = hub.provider_base.lock().unwrap().clone() {
+                    // 只有能在 provider 注册表里找到的启动模型才恢复；mock/fusion
+                    // 等非 provider 模型保持当前对象，避免把模型静默换错。
+                    if let Ok(model) = provider_model(&hub.workspace, &base) {
+                        agent.model = model;
+                    }
                 }
-                if let Some(required) = *hub.run_require_write.lock().unwrap() {
-                    agent.require_write = required;
-                }
+                agent.require_write = hub
+                    .run_require_write
+                    .lock()
+                    .unwrap()
+                    .unwrap_or_else(|| *hub.require_write_base.lock().unwrap());
                 // run 边界由 worker 划：预算、工具序号、会话审批规则、取消令牌
                 // 全部换成这一份任务自己的，上一任务留下的东西一样带不过来。
                 agent.begin_run_with_cancel(Some(task.cancel.clone()));
@@ -2815,6 +2845,8 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                 return json_response(&mut stream, "{\"ok\":false,\"reason\":\"会话不存在\"}");
             }
             *hub.pending_session.lock().unwrap() = Some(name.clone());
+            // 唤醒 worker：空闲时立即切；忙时排到当前任务之后。
+            let _ = task_tx.send(Hub::wake_signal());
             json_response(&mut stream, "{\"ok\":true}")
         }
         ("POST", "/api/session/new") => {
@@ -2854,6 +2886,18 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
             if !path.exists() {
                 return json_response(&mut stream, "{\"ok\":false,\"reason\":\"会话不存在\"}");
             }
+            let pending = hub.pending_session.lock().unwrap().clone();
+            let active = hub.active.lock().unwrap().as_ref().map(|t| t.session.clone());
+            let queued = hub.queue.lock().unwrap().iter().any(|t| t.session == name);
+            if pending.as_deref() == Some(name.as_str())
+                || active.as_deref() == Some(name.as_str())
+                || queued
+            {
+                return json_response(
+                    &mut stream,
+                    "{\"ok\":false,\"reason\":\"会话仍有待切换或排队任务，不能归档\"}",
+                );
+            }
             let archive = hub.workspace.join(".ui").join("archive").join("sessions");
             if let Err(e) = std::fs::create_dir_all(&archive) {
                 return json_response_status(
@@ -2870,16 +2914,20 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
             if target.exists() {
                 target = archive.join(format!("{}-{}.jsonl", name, ui_core::time::now_ms()));
             }
+            let state_key = journal_state_key(&path);
             match std::fs::rename(&path, &target) {
-                Ok(()) => json_response(
-                    &mut stream,
-                    &Json::obj(vec![
-                        ("ok", Json::Bool(true)),
-                        ("archived", Json::from(name.as_str())),
-                        ("path", Json::from(target.to_string_lossy().as_ref())),
-                    ])
-                    .to_compact(),
-                ),
+                Ok(()) => {
+                    hub.redaction_streams.lock().unwrap().remove(&state_key);
+                    json_response(
+                        &mut stream,
+                        &Json::obj(vec![
+                            ("ok", Json::Bool(true)),
+                            ("archived", Json::from(name.as_str())),
+                            ("path", Json::from(target.to_string_lossy().as_ref())),
+                        ])
+                        .to_compact(),
+                    )
+                }
                 Err(e) => json_response_status(
                     &mut stream,
                     "500 Internal Server Error",
@@ -3467,8 +3515,24 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                     "{\"ok\":false,\"error\":\"缺少 checkpoint 或 path\"}",
                 );
             }
+            let revert_actor = actor.as_ref().map(|a| a.id.as_str()).unwrap_or("web");
+            let intent_seq = match audit_revert_intent(&hub, checkpoint, path, revert_actor) {
+                Ok(seq) => seq,
+                Err(e) => {
+                    return json_response_status(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        &Json::obj(vec![
+                            ("ok", Json::Bool(false)),
+                            ("error", Json::from(format!("revert intent 写入失败: {}", e))),
+                        ])
+                        .to_compact(),
+                    );
+                }
+            };
             match ui_core::checkpoint::revert_file(&hub.workspace, checkpoint, path) {
                 Ok(mut out) => {
+                    out.set("intentSeq", Json::from(intent_seq));
                     let action = out.str_at("action").unwrap_or("").to_string();
                     match audit_revert(
                         &hub,
@@ -4654,6 +4718,32 @@ fn review_history(hub: &Hub) -> Json {
         .collect();
     rows.reverse();
     Json::Arr(rows)
+}
+
+fn audit_revert_intent(
+    hub: &Hub,
+    checkpoint: &str,
+    path: &str,
+    actor: &str,
+) -> Result<u64, String> {
+    let session = {
+        let s = hub_lock(&hub.session).clone();
+        if s.is_empty() { "default".to_string() } else { s }
+    };
+    let journal_path = session_file(&hub.workspace, &session);
+    let mut journal =
+        ui_core::Journal::open(&journal_path).map_err(|e| format!("写审计日志失败: {}", e))?;
+    let event = journal
+        .append(
+            "review/revert-intent",
+            Json::obj(vec![
+                ("actor", Json::from(actor)),
+                ("checkpoint", Json::from(checkpoint)),
+                ("path", Json::from(path)),
+            ]),
+        )
+        .map_err(|e| format!("写审计日志失败: {}", e))?;
+    Ok(event.u64_at("seq").unwrap_or(0))
 }
 
 fn audit_revert(

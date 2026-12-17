@@ -1180,6 +1180,7 @@ impl Agent {
 
         self.turn += 1;
         let turn = self.turn;
+        self.model.on_turn_start(turn);
         let turn_event = self.log_event_record(
             "turn/start",
             Json::obj(vec![

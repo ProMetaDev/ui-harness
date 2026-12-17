@@ -191,7 +191,7 @@
     const t = await r.text();
     let d = null;
     try { d = JSON.parse(t); } catch (e) {}
-    if (!r.ok) throw new Error((d && (d.error || d.reason)) || ('HTTP ' + r.status));
+    if (!r.ok || (d && d.ok === false)) throw new Error((d && (d.error || d.reason)) || ('HTTP ' + r.status));
     return d;
   }
   function fmtTime(ts) {
@@ -1139,7 +1139,17 @@
       case 'events-dropped':
         addSystem('事件窗口已向前移动，部分日志未显示。'); break;
       case 'session-switched':
-        $('#messages').textContent = ''; state.seq = 0; state.messageCount = 0; showWelcome(); break;
+        $('#messages').textContent = '';
+        state.seq = 0;
+        state.messageCount = 0;
+        state.eventLog = [];
+        state.runview = null;
+        taskTreeCollapsed.clear();
+        $('#mEvents').textContent = '0';
+        updateChain();
+        renderTaskTree();
+        showWelcome();
+        break;
       default:
         break;
     }
@@ -1265,6 +1275,8 @@
   }
   function renderRunView(rv) {
     renderTaskTree();
+    const mSteps = $('#mSteps');
+    if (mSteps && rv && Array.isArray(rv.steps)) mSteps.textContent = rv.steps.filter((s) => s.status === 'done').length;
     const flow = $('#flow'); if (!flow || !rv || !rv.steps) return;
     const icons = {understand:'✓', plan:'✓', edit:'✎', verify:'✓', review:'▤'};
     flow.textContent = '';
