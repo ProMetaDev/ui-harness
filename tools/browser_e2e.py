@@ -175,13 +175,14 @@ def main():
         wait_url(f"http://127.0.0.1:{port}/api/state")
         chrome = subprocess.Popen(
             [browser, "--headless=new", "--disable-gpu", "--no-sandbox",
+             "--disable-dev-shm-usage", "--remote-allow-origins=*",
              "--window-size=1440,900",
              f"--remote-debugging-port={debug}", f"--user-data-dir={profile}",
              "--no-first-run", "--no-default-browser-check",
              f"http://127.0.0.1:{port}/advanced?shot=1"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        targets = json.loads(wait_url(f"http://127.0.0.1:{debug}/json/list"))
+        targets = json.loads(wait_url(f"http://127.0.0.1:{debug}/json/list", timeout=45))
         pages = [t for t in targets if t.get("type") == "page"]
         # Chrome 可能先创建一个 about:blank 页面；必须选真正导航到 ui 的 target。
         page = next((t for t in pages if str(port) in t.get("url", "")), None)
