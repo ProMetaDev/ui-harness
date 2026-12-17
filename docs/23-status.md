@@ -13,7 +13,7 @@
 | 门禁 | **58 项**（`bash tools/debug.sh`） |
 | 工具 | **14 个** + MCP + 插件网关（清单只有一份：`ui-core/src/tools.rs` 的 `registry()`） |
 | 文档 | **83 篇**（另有 `tools/README.md` 索引） |
-| 提交 / 标签 | 388 个 / 33 个标签（最新 `v0.5.11`） |
+| 提交 / 标签 | 389 个 / 34 个标签（最新 `v0.5.12`） |
 | CI | GitHub Actions 三个 job：`linux`（58 项门禁，含文档一致性与隐私两档）+ `windows`（交叉编译）+ `windows-runtime`（Windows 实机进程树验证） |
 
 ## 分项完成度
