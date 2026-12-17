@@ -194,34 +194,78 @@
       box.appendChild(more);
     }
   }
-  async function archiveSession(name) {
+  function archiveSession(name) {
     if (!name) return;
-    if (!window.confirm('归档会话「' + name + '」？归档后不再显示在列表，日志保留在 .ui/archive/。')) return;
-    try {
-      await json('/api/session/archive', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({name})});
-      state.sessions = state.sessions.filter((s) => s.name !== name);
-      renderTasks();
-      toast('会话已归档');
-    } catch (e) { toast('归档失败：' + e.message); }
+    openModal('归档会话', '归档后不再显示在列表，日志保留在 .ui/archive/。', '', false);
+    const body = $('#modalBody');
+    body.textContent = '';
+    const text = document.createElement('p');
+    text.style.cssText = 'margin:0;color:var(--ink);font-size:14px;line-height:1.65';
+    text.textContent = '确认归档会话「' + name + '」？';
+    const hint = document.createElement('p');
+    hint.style.cssText = 'margin:8px 0 0;color:var(--muted);font-size:12px;line-height:1.55';
+    hint.textContent = '不会删除审计日志；需要恢复时从 .ui/archive/sessions 移回。';
+    body.appendChild(text); body.appendChild(hint);
+    $('#modalFoot').innerHTML = '<span class="hint" id="archiveHint"></span>' +
+      '<button class="btn" id="archiveCancel" type="button">取消</button>' +
+      '<button class="btn primary" id="archiveConfirm" type="button">归档</button>';
+    $('#archiveCancel').onclick = closeModal;
+    $('#archiveConfirm').onclick = async () => {
+      $('#archiveHint').textContent = '正在归档…';
+      try {
+        await json('/api/session/archive', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({name})});
+        closeModal();
+        state.sessions = state.sessions.filter((s) => s.name !== name);
+        renderTasks();
+        toast('会话已归档');
+      } catch (e) { $('#archiveHint').textContent = '归档失败：' + e.message; }
+    };
+    $('#archiveConfirm').focus();
   }
-  async function createSession() {
-    const raw = window.prompt('新会话名称（字母、数字、-、_，最多 64 字符）');
-    if (!raw) return;
-    const name = raw.trim();
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) {
-      toast('会话名只能包含字母、数字、-、_，且不能为空');
-      return;
-    }
-    try {
-      await json('/api/session/new', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({name})});
-      if (!state.sessions.some((s) => s.name === name)) {
-        state.sessions.push({name, events:0, current:false});
+  function createSession() {
+    openModal('新建会话', '为新任务创建一个独立会话', '', false);
+    const body = $('#modalBody');
+    body.textContent = '';
+    const label = document.createElement('label');
+    label.style.cssText = 'display:block;font-size:12px;color:var(--muted);margin-bottom:6px';
+    label.textContent = '会话名称';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = 'newSessionName';
+    input.maxLength = 64;
+    input.placeholder = '例如：fix-readme';
+    input.style.cssText = 'width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px';
+    const hint = document.createElement('p');
+    hint.style.cssText = 'margin:9px 0 0;color:var(--muted);font-size:12px;line-height:1.55';
+    hint.textContent = '只能包含字母、数字、-、_；最多 64 个字符。';
+    body.appendChild(label); body.appendChild(input); body.appendChild(hint);
+    $('#modalFoot').innerHTML = '<span class="hint" id="newSessionHint"></span>' +
+      '<button class="btn" id="newSessionCancel" type="button">取消</button>' +
+      '<button class="btn primary" id="newSessionCreate" type="button">创建</button>';
+    const submit = async () => {
+      const name = input.value.trim();
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) {
+        hint.textContent = '会话名只能包含字母、数字、-、_，且不能为空';
+        input.focus();
+        return;
       }
-      state.sessionLimit = Math.max(state.sessionLimit, state.sessions.length);
-      renderTasks();
-      await switchSession(name);
-      toast('已新建会话');
-    } catch (e) { toast('新建会话失败：' + e.message); }
+      $('#newSessionHint').textContent = '正在创建…';
+      try {
+        await json('/api/session/new', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({name})});
+        if (!state.sessions.some((s) => s.name === name)) {
+          state.sessions.push({name, events:0, current:false});
+        }
+        state.sessionLimit = Math.max(state.sessionLimit, state.sessions.length);
+        renderTasks();
+        await switchSession(name);
+        closeModal();
+        toast('已新建会话');
+      } catch (e) { $('#newSessionHint').textContent = '新建失败：' + e.message; }
+    };
+    $('#newSessionCancel').onclick = closeModal;
+    $('#newSessionCreate').onclick = submit;
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    input.focus();
   }
   async function switchSession(name) {
     try {

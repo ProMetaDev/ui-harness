@@ -339,6 +339,24 @@ def main():
             or "写入验收" not in toggled.get("rwToast", "")
         ):
             raise RuntimeError("/app controls did not work: " + repr(toggled))
+        new_session = evaluate(ws, """(async () => {
+          document.getElementById('newSessionBtn').click();
+          await new Promise(r => setTimeout(r, 250));
+          const open = !document.getElementById('overlay').hidden;
+          const title = document.getElementById('modalTitle').textContent;
+          const input = !!document.getElementById('newSessionName');
+          document.getElementById('newSessionCancel').click();
+          await new Promise(r => setTimeout(r, 150));
+          return {open, title, input, closed: document.getElementById('overlay').hidden};
+        })()""")
+        if (
+            not new_session
+            or not new_session.get("open")
+            or "新建会话" not in new_session.get("title", "")
+            or not new_session.get("input")
+            or not new_session.get("closed")
+        ):
+            raise RuntimeError("new-session modal did not open/close: " + repr(new_session))
         record = evaluate(ws, """(async () => {
           document.getElementById('auditBtn').click();
           await new Promise(r => setTimeout(r, 350));
