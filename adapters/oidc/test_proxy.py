@@ -569,6 +569,12 @@ class ProxyTest(unittest.TestCase):
             oidc_proxy.load_config(
                 dict(base, UI_PROXY_SECRET="s", OIDC_LISTEN="0.0.0.0:7789")
             )
+        # userinfo 也会带 Bearer；非回环明文同样拒绝。
+        for value in ("http://10.0.0.9/userinfo", "http://idp.internal/userinfo"):
+            with self.assertRaises(oidc_proxy.ConfigError):
+                oidc_proxy.load_config(
+                    dict(base, UI_PROXY_SECRET="s", OIDC_USERINFO_URL=value)
+                )
         for key, value in (
             ("OIDC_AUD_MODE", "bogus"),
             ("OIDC_IDENTITY", "username"),

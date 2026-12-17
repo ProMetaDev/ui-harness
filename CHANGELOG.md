@@ -429,3 +429,266 @@
 - table-fill 只填空白/占位符，保留单元格与表格格式
 - agent 端到端跑通 skill；临时文件移入 .ui/tmp
 
+## v0.4.1 · 2026-12-13
+
+**新功能**
+
+- refuse to finish a turn with unrecovered write failures
+
+**工程**
+
+- add chunked 24h soak workflow
+- run release branches
+- ignore side build directories
+
+**文档**
+
+- record 0.4.1 24h soak pass
+- update README for 0.4.0 RC and audit skill
+- remove marketplace wording
+- remove marketplace framing from skill doc
+- record 0.4.0 skill and status
+- record the F5 archive batch and refresh the status snapshot
+- re-pin the round-1 evidence to the commits it was measured on
+- keep the roadmap's build.rs reference anchor-safe
+- record the round-1 verification results in the roadmap
+- refresh the status snapshot for the write-recovery batch
+- add the evidence-driven improvement roadmap after 0.3.0
+- record the v0.3.0 tag in changelog and status
+
+**发布**
+
+- 0.4.1 grep single-file hotfix
+- prepare v0.4.0
+
+**其他**
+
+- single-file paths must return matches
+- keep state/workspace on persistent Linux paths
+- avoid task-id false positive in secret scan
+- respect explicit UI_BIN and document binary selection
+- auditable-change MVP with bundle verification
+- single-run 40/40 modify result
+- resolve second-run failures, diagnostic 40/40
+- two full single runs, 38/40 and 37/40
+- final single 38/40 and diagnostic 40/40
+- no cfg gating; task-level limits; 40/40 diagnostic
+- marker-scope and strict boundary; task limits
+- final single-run 33/40 results
+- exact signature/marker formatting; bench max-tokens
+- keep workspace to required files
+- require exact signature and defined symbols
+- record max-steps 32 infeasibility
+- allow max-steps override and record r2b
+- require final answer to name the task symbol
+- merge rechecked 40 task results
+- mark DeepSeek 402 failures
+- DeepSeek 40 modify results
+- DeepSeek vs qwen3 modify comparison
+- require-write 5-task result
+- add --require-write to reject zero-write completion
+- record think=false A/B results for flask-m02, axios-m02/m04
+- attach --require-write to code-modification tasks
+- checksum only the runner's own files, not caller logs
+- archive each task's journal and diff with checksums
+- stop the clean-checkout probe from deleting its own worktree
+
+## v0.4.2 · 2026-12-13
+
+**发布**
+
+- v0.4.2 CLI help
+
+**其他**
+
+- add per-command help
+
+## v0.5.0 · 2026-12-15
+
+**工程**
+
+- build Linux release on Ubuntu 22.04 for glibc compatibility
+
+**文档**
+
+- record Linux glibc and Windows package support
+- add install and Linux packaging flow
+
+**发布**
+
+- v0.5.0 user workbench
+
+**其他**
+
+- record per-role usage in journal
+- compact planner snapshot
+- experimental planner/executor model wrapper
+- per-run max steps, default app route, record export
+- make /app the default and add record export
+- add derived RunView projection
+- failure state, retry, per-file revert
+- Ledger empty/record views and hunk review
+- hunk-level review and Ledger refinements
+- LEDGER aesthetic, no-store app assets
+- apply GPT-6.3-Astra workbench CSS
+- honor mode switch and disable startup-only params
+- add /app workbench phase 0-1
+- UI V5 architecture and workbench prototypes
+
+## v0.5.1 · 2026-12-15
+
+**新功能**
+
+- first-run setup wizard and packaged adapter
+
+**发布**
+
+- v0.5.1 first-run setup
+
+## v0.5.2 · 2026-12-15
+
+**新功能**
+
+- per-run tool selection
+
+**发布**
+
+- v0.5.2 per-run tool selection
+
+**其他**
+
+- expose verify API and record verification
+
+## v0.5.3 · 2026-12-15
+
+**发布**
+
+- v0.5.3 provider switching and fusion review
+
+**其他**
+
+- per-run provider selection
+- persistent planner takeover after protocol failure
+- optional reviewer and one replan
+- stop repeating planner usage and aggregate role usage across repairs
+
+## v0.5.4 · 2026-12-15
+
+**发布**
+
+- v0.5.4 record replay
+
+**其他**
+
+- add record event replay
+
+## v0.5.5 · 2026-12-15
+
+**发布**
+
+- v0.5.5 fusion planner budget
+
+**其他**
+
+- cap planner takeover token budget
+
+## v0.5.6 · 2026-12-16
+
+**发布**
+
+- v0.5.6 require-write toggle
+
+**其他**
+
+- per-run require-write toggle
+
+## v0.5.7 · 2026-12-16
+
+**文档**
+
+- note fusion budget precheck in 0.5.7
+
+**发布**
+
+- v0.5.7 session search
+
+**其他**
+
+- check planner budget before calls
+- search and paginate sessions
+
+## v0.5.8 · 2026-12-16
+
+**发布**
+
+- v0.5.8 stabilization
+
+**其他**
+
+- cover /app workbench in browser e2e
+
+## v0.5.9 · 2026-12-16
+
+**修复**
+
+- utf-8 output for browser e2e
+
+**工程**
+
+- run browser e2e on windows
+
+**文档**
+
+- record browser e2e in CI
+
+**发布**
+
+- v0.5.9 session archive
+
+**其他**
+
+- archive resumable sessions
+
+## v0.5.10 · 2026-12-16
+
+**新功能**
+
+- runview native events and project picker
+
+**发布**
+
+- v0.5.10 native RunView events
+
+## v0.5.11 · 2026-12-17
+
+**发布**
+
+- v0.5.11 frontend affordances
+
+## v0.5.12 · 2026-12-17
+
+**新功能**
+
+- mark unsaved file edits and bind Ctrl+S
+- resolve editor, category, workspace and task tree limits
+- IDE file viewer, grouped tools, workspace picker and task tree
+- restore splash, UU, theme, palette, tour and budget
+
+**修复**
+
+- update shifted agent anchors for docs gate
+
+**文档**
+
+- sync status with v0.5.12 tag
+- release notes and status for v0.5.12
+
+**发布**
+
+- v0.5.12 unified product modals
+
+**其他**
+
+- instrument rail css v2
+- atelier ledger css preview and configurable model timeout
+

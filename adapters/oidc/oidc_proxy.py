@@ -161,6 +161,15 @@ def load_config(env):
         raise ConfigError("缺少 UI_PROXY_SECRET（必须与 ui serve --trusted-proxy-secret 相同）")
     if not userinfo_url.lower().startswith(("https://", "http://")):
         raise ConfigError("OIDC_USERINFO_URL 必须是 http(s) URL")
+    ui = urllib.parse.urlsplit(userinfo_url)
+    if not ui.hostname:
+        raise ConfigError("OIDC_USERINFO_URL 缺少主机名")
+    # Bearer token 会发往 userinfo；非回环明文 HTTP 会泄露 token。
+    if ui.scheme == "http" and not _loopback(ui.hostname):
+        raise ConfigError(
+            "非回环 OIDC_USERINFO_URL 必须使用 https://；"
+            "http:// 只允许 127.0.0.1 / localhost / ::1"
+        )
     if aud_mode not in AUD_MODES:
         raise ConfigError("OIDC_AUD_MODE 只能是 strict / if-present / off")
     if identity not in IDENTITY_MODES:
