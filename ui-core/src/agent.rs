@@ -323,6 +323,8 @@ pub struct Agent {
     last_model_estimated: u64,
     turn: u64,
     approval_seq: u64,
+    /// 当前模型步编号；工具事件带上它，UI 才能把工具挂到真实步骤下。
+    current_step: u64,
 }
 
 /// 读文件留痕（自由函数：只借 journal 与 workspace，避免和 `&self.tools` 冲突）。
@@ -658,6 +660,7 @@ impl Agent {
             last_model_estimated: 0,
             turn,
             approval_seq: 0,
+            current_step: 0,
         }
     }
 
@@ -1566,6 +1569,7 @@ impl Agent {
                 return self.finish(turn, "done", steps, tool_calls, last_text);
             }
 
+            self.current_step = (steps + 1) as u64;
             for call in &response.tool_calls {
                 if self.active_cancel.is_cancelled() {
                     return self.finish(turn, "cancelled", steps, tool_calls, last_text);
@@ -1688,7 +1692,7 @@ impl Agent {
                         content: "[工具输出已按隐私清单扣留]".to_string(),
                         error: (!result.ok)
                             .then(|| "工具执行失败（输出已按隐私清单扣留）".to_string()),
-                        meta: Json::Obj(vec![]),
+                        meta: Json::obj(vec![("step", Json::from((steps + 1) as u64))]),
                     };
                     hooks.on_tool(&name, &call.args, &display);
                 } else {
@@ -1718,7 +1722,7 @@ impl Agent {
                         ok: result.ok,
                         content: safe_text,
                         error: safe_error,
-                        meta: Json::Obj(vec![]),
+                        meta: Json::obj(vec![("step", Json::from((steps + 1) as u64))]),
                     };
                     hooks.on_tool(&name, &call.args, &display);
                 }
@@ -2086,6 +2090,7 @@ impl Agent {
             Json::obj(vec![
                 ("callId", Json::from(call.id.as_str())),
                 ("tool", Json::from(name.as_str())),
+                ("step", Json::from(self.current_step)),
                 ("args", call.args.clone()),
                 (
                     "effects",
@@ -2222,6 +2227,7 @@ impl Agent {
             Json::obj(vec![
                 ("callId", Json::from(call.id.as_str())),
                 ("tool", Json::from(name.as_str())),
+                ("step", Json::from(self.current_step)),
                 ("args", call.args.clone()),
                 ("idempotent", Json::Bool(idempotent)),
             ]),
@@ -2266,6 +2272,7 @@ impl Agent {
             Json::obj(vec![
                 ("callId", Json::from(call.id.as_str())),
                 ("tool", Json::from(name.as_str())),
+                ("step", Json::from(self.current_step)),
                 ("ok", Json::Bool(result.ok)),
                 (
                     "error",

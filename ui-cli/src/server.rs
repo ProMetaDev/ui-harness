@@ -1345,6 +1345,9 @@ impl Hooks for WebHooks {
             ("detail", Json::from(detail)),
             ("id", Json::from(id)),
         ]);
+        if let Some(step) = result.meta.get("step").cloned() {
+            event.set("step", step);
+        }
         // 结构字段只做静态检测；name/detail 已经是共享流的安全输出。
         let static_hits = ui_core::secrets::redact_json(&mut event);
         let redacted = stream_hits + static_hits;
@@ -2525,6 +2528,7 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                     Json::obj(vec![
                         ("name", Json::from(t.name)),
                         ("summary", Json::from(t.summary)),
+                        ("category", Json::from(ui_core::tools::category(t.name))),
                     ])
                 })
                 .collect::<Vec<_>>();
@@ -2602,6 +2606,46 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                 ("entries", Json::Arr(entries)),
             ]);
             json_response(&mut stream, &out.to_compact())
+        }
+        // 工作区文件保存：用户手动编辑，仅允许已有非敏感文件；同时写入当前会话审计日志。
+        ("POST", "/api/file") => {
+            let value = json::parse(body.trim()).unwrap_or(Json::Null);
+            let raw = value.str_at("path").unwrap_or("").trim().to_string();
+            let content = value.str_at("content").unwrap_or("").to_string();
+            if raw.is_empty() {
+                return file_error(&mut stream, "path required");
+            }
+            if content.len() > 2 * 1024 * 1024 {
+                return json_response_status(&mut stream, "413 Payload Too Large", "{\"ok\":false,\"error\":\"文件超过 2 MB，不通过网页保存\"}");
+            }
+            let ready = hub.ready.lock().unwrap().clone().unwrap_or(Json::Null);
+            let root = std::path::PathBuf::from(ready.str_at("workspace").unwrap_or(""));
+            let (rel, path) = match resolve_in_workspace(&root, &raw) {
+                Ok((rel, path)) if !rel.is_empty() && path.is_file() => (rel, path),
+                Ok(_) => return file_error(&mut stream, "路径越界或不是已有文件"),
+                Err(e) => return file_error(&mut stream, &e),
+            };
+            if ui_core::protected::is_sensitive_read_path(&path)
+                || ui_core::protected::is_protected_path(&root, &path)
+            {
+                return file_forbidden(&mut stream, "敏感或受保护文件不允许通过网页保存");
+            }
+            if let Err(e) = std::fs::write(&path, content.as_bytes()) {
+                return json_response_status(&mut stream, "500 Internal Server Error", &Json::obj(vec![("ok", Json::Bool(false)), ("error", Json::from(format!("保存失败: {}", e)))]).to_compact());
+            }
+            let session = hub.session.lock().unwrap().clone();
+            let journal_path = session_file(&hub.workspace, &session);
+            if let Ok(mut journal) = ui_core::Journal::open(&journal_path) {
+                let _ = journal.append("file/user-save", Json::obj(vec![
+                    ("path", Json::from(rel.as_str())),
+                    ("bytes", Json::from(content.len() as u64)),
+                ]));
+            }
+            json_response(&mut stream, &Json::obj(vec![
+                ("ok", Json::Bool(true)),
+                ("path", Json::from(rel.as_str())),
+                ("bytes", Json::from(content.len() as u64)),
+            ]).to_compact())
         }
         // 工作区文件预览：只读、限 512 KB；路径校验与 /api/tree 完全共用。
         ("GET", "/api/file") => {

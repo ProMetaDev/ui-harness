@@ -258,13 +258,9 @@
   function renderTools(tools) {
     const box = $('#tools'); if (!box) return;
     box.textContent = '';
-    const groups = new Map(['文件', '代码', '命令', '观察', '其它'].map(label => [label, []]));
+    const groups = new Map(['文件', '代码', '命令', '任务', '扩展', '上下文', '其它'].map(label => [label, []]));
     for (const t of tools) {
-      const name = t.name || '';
-      const label = /^(grep|fs_search|patch|code|lsp|git)/i.test(name) ? '代码'
-        : /^(fs_|file|tree)/i.test(name) ? '文件'
-        : /^(shell|exec|command|terminal)/i.test(name) ? '命令'
-        : /^(observe|inspect|watch|status|log|screenshot)/i.test(name) ? '观察' : '其它';
+      const label = groups.has(t.category) ? t.category : '其它';
       groups.get(label).push(t);
     }
     const buttons = [];
@@ -316,6 +312,9 @@
   /* ---------- files ---------- */
   const fileTabs = new Map();
   let activeFile = '';
+  let fileEditing = false;
+  let findHits = [];
+  let findIndex = 0;
 
   function fileElement(tag, cls, text) {
     const el = document.createElement(tag);
@@ -371,7 +370,43 @@
     $('#fileViewer').hidden = true;
     $('.center').hidden = false;
     activeFile = '';
+    fileEditing = false;
     highlightFile();
+  }
+  function renderCode(text) {
+    const pre = $('#fileCode'); pre.textContent = '';
+    const re = /(\/\/[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|\b(?:fn|let|mut|pub|struct|enum|impl|trait|use|mod|return|if|else|match|for|while|loop|async|await|const|function|var|class|import|from|export|def|true|false|null)\b|\b\d+(?:\.\d+)?\b)/g;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) pre.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const span = document.createElement('span');
+      const t = m[0];
+      span.className = t.startsWith('//') || t.startsWith('#') || t.startsWith('/*') ? 'tok-comment'
+        : /^["'`]/.test(t) ? 'tok-string'
+        : /^\d/.test(t) ? 'tok-number' : 'tok-keyword';
+      span.textContent = t;
+      pre.appendChild(span);
+      last = re.lastIndex;
+    }
+    if (last < text.length) pre.appendChild(document.createTextNode(text.slice(last)));
+  }
+  function renderMinimap(text) {
+    const map = $('#fileMinimap'); if (!map) return;
+    map.textContent = '';
+    const lines = text.split(/\r\n?|\n/);
+    const max = Math.max(1, ...lines.slice(0, 4000).map(l => l.length));
+    lines.slice(0, 4000).forEach((line) => {
+      const bar = document.createElement('i');
+      bar.style.width = Math.max(2, Math.round(line.length / max * 100)) + '%';
+      bar.className = /^\s*(\/\/|#)/.test(line) ? 'comment' : '';
+      map.appendChild(bar);
+    });
+    map.onclick = (e) => {
+      const r = map.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)));
+      const src = $('#fileSource');
+      src.scrollTop = ratio * Math.max(0, src.scrollHeight - src.clientHeight);
+    };
   }
   function renderFile() {
     const tab = fileTabs.get(activeFile);
@@ -383,12 +418,13 @@
       const select = fileElement('button', 'file-tab-name', basename(path));
       select.title = path;
       select.setAttribute('aria-pressed', String(path === activeFile));
-      select.onclick = () => { activeFile = path; renderFile(); };
+      select.onclick = () => { activeFile = path; fileEditing = false; renderFile(); };
       const close = fileElement('button', 'file-tab-close', '×');
       close.setAttribute('aria-label', '关闭 ' + path);
       close.onclick = () => {
         fileTabs.delete(path);
         if (activeFile === path) activeFile = Array.from(fileTabs.keys()).pop() || '';
+        fileEditing = false;
         renderFile();
       };
       group.classList.toggle('active', path === activeFile);
@@ -396,19 +432,60 @@
       tabs.append(group);
     }
     const current = $('.file-tab.active', tabs);
-    if (current.offsetLeft < tabs.scrollLeft || current.offsetLeft + current.offsetWidth > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = current.offsetLeft;
+    if (current && (current.offsetLeft < tabs.scrollLeft || current.offsetLeft + current.offsetWidth > tabs.scrollLeft + tabs.clientWidth)) tabs.scrollLeft = current.offsetLeft;
     $('#fileCrumbs').textContent = activeFile.split('/').join('  ›  ');
     $('#fileCrumbs').title = activeFile;
     $('#fileInfo').textContent = tab.info;
-    $('#fileCode').textContent = tab.text;
-    $('#fileLines').textContent = tab.lines;
-    $('#fileSource').scrollTop = $('#fileSource').scrollLeft = 0;
+    $('#fileMode').textContent = fileEditing ? '编辑中' : '只读';
+    $('#fileSource').hidden = fileEditing;
+    $('#fileEditor').hidden = !fileEditing;
+    $('#fileEditBtn').hidden = fileEditing;
+    $('#fileSaveBtn').hidden = !fileEditing;
+    $('#fileCancelBtn').hidden = !fileEditing;
+    if (fileEditing) {
+      $('#fileEditor').value = tab.text;
+    } else {
+      $('#fileCode').textContent = tab.text;
+      $('#fileLines').textContent = tab.lines;
+      renderCode(tab.text);
+      renderMinimap(tab.text);
+      $('#fileSource').scrollTop = 0;
+    }
     highlightFile();
+  }
+  function runFind(next) {
+    const input = $('#fileFindInput');
+    const query = (input && input.value || '').trim().toLowerCase();
+    if (!query) { findHits = []; $('#fileFindInfo').textContent = ''; return; }
+    const text = $('#fileEditor').hidden ? $('#fileCode').textContent : $('#fileEditor').value;
+    const lower = text.toLowerCase();
+    findHits = [];
+    let at = 0;
+    while (findHits.length < 2000) {
+      at = lower.indexOf(query, at);
+      if (at < 0) break;
+      findHits.push(at);
+      at += Math.max(1, query.length);
+    }
+    if (!findHits.length) { $('#fileFindInfo').textContent = '0 处'; return; }
+    if (next) findIndex = (findIndex + 1) % findHits.length;
+    if (!next) findIndex = Math.min(findIndex, findHits.length - 1);
+    const hit = findHits[findIndex];
+    const line = text.slice(0, hit).split(/\r\n?|\n/).length - 1;
+    const lh = parseFloat(getComputedStyle($('#fileCode')).lineHeight) || 22;
+    $('#fileSource').scrollTop = Math.max(0, line * lh - 60);
+    $('#fileFindInfo').textContent = (findIndex + 1) + ' / ' + findHits.length + ' 行 ' + (line + 1);
+  }
+  function openFind() {
+    $('#fileFindBar').hidden = false;
+    const input = $('#fileFindInput');
+    if (input) { input.focus(); input.select(); }
   }
   async function openFile(path) {
     const tab = {text:'', lines:'', info:'读取中…'};
     fileTabs.set(path, tab);
     activeFile = path;
+    fileEditing = false;
     $('.center').hidden = true;
     $('#fileViewer').hidden = false;
     renderFile();
@@ -427,6 +504,42 @@
     try { await navigator.clipboard.writeText(activeFile); toast('已复制相对路径'); }
     catch (e) { window.prompt('请复制相对路径', activeFile); }
   };
+  const fileEditBtn = $('#fileEditBtn');
+  if (fileEditBtn) fileEditBtn.onclick = () => {
+    if (!fileTabs.has(activeFile)) return;
+    fileEditing = true;
+    renderFile();
+    $('#fileEditor').focus();
+  };
+  const fileCancelBtn = $('#fileCancelBtn');
+  if (fileCancelBtn) fileCancelBtn.onclick = () => { fileEditing = false; renderFile(); };
+  const fileSaveBtn = $('#fileSaveBtn');
+  if (fileSaveBtn) fileSaveBtn.onclick = async () => {
+    const tab = fileTabs.get(activeFile); if (!tab) return;
+    const content = $('#fileEditor').value;
+    fileSaveBtn.disabled = true;
+    try {
+      const d = await json('/api/file', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({path: activeFile, content})});
+      if (!d.ok) throw new Error(d.error || '保存失败');
+      tab.text = content;
+      tab.lines = content.split(/\r\n?|\n/).map((_, i) => i + 1).join('\n');
+      tab.info = (d.bytes || content.length) + ' 字节';
+      fileEditing = false;
+      renderFile();
+      toast('文件已保存');
+    } catch (e) { toast('保存失败：' + e.message); }
+    finally { fileSaveBtn.disabled = false; }
+  };
+  const fileFindBtn = $('#fileFindBtn');
+  if (fileFindBtn) fileFindBtn.onclick = openFind;
+  const fileFindClose = $('#fileFindClose');
+  if (fileFindClose) fileFindClose.onclick = () => { $('#fileFindBar').hidden = true; };
+  const fileFindInput = $('#fileFindInput');
+  if (fileFindInput) fileFindInput.addEventListener('input', () => { findIndex = 0; runFind(false); });
+  const fileFindNext = $('#fileFindNext');
+  if (fileFindNext) fileFindNext.onclick = () => runFind(true);
+  const fileFindPrev = $('#fileFindPrev');
+  if (fileFindPrev) fileFindPrev.onclick = () => { if (findHits.length) { findIndex = (findIndex - 1 + findHits.length) % findHits.length; runFind(false); } };
 
   /* ---------- tasks ---------- */
   function renderTasks() {
@@ -800,7 +913,7 @@
     };
   }
   function openProjectPicker() {
-    openModal('选择工作区', '其他工作区会在新标签页启动独立服务，当前窗口不热切换', '', false);
+    openModal('选择工作区', '其他工作区会在当前窗口整页切换（独立服务，不保留当前任务状态）', '', false);
     const current = (state.meta && state.meta.workspace) || '';
     const key = 'ui-recent-workspaces';
     function recentPaths() {
@@ -826,8 +939,6 @@
       if (path === current) { closeModal(); return; }
       submit.disabled = true;
       hint.textContent = '正在启动…';
-      const tab = window.open('about:blank', '_blank');
-      if (tab) tab.opener = null;
       try {
         const d = await json('/api/project/open', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({path})});
         if (!d || d.ok === false || !d.url) throw new Error((d && (d.error || d.reason)) || '服务未返回工作区地址');
@@ -835,19 +946,11 @@
         if (!['http:', 'https:'].includes(url.protocol)) throw new Error('工作区地址无效');
         try { localStorage.setItem(key, JSON.stringify([path, ...recentPaths().filter(p => p !== path)].slice(0, 8))); }
         catch (_) { toast('无法保存最近工作区'); }
-        if (tab && !tab.closed) {
-          tab.location.replace(url.href);
-          if (input.isConnected) closeModal();
-        } else {
-          hint.textContent = '服务已启动，新标签页未打开。';
-          const link = document.createElement('a');
-          link.href = url.href; link.target = '_blank'; link.rel = 'noopener';
-          link.textContent = '手动打开工作区'; hint.appendChild(link);
-        }
+        window.location.href = url.href;
       } catch (e) {
-        if (tab && !tab.closed) tab.close();
         hint.textContent = '打开失败：' + e.message;
-      } finally { submit.disabled = false; }
+        submit.disabled = false;
+      }
     };
     function addPath(container, path) {
       const button = document.createElement('button');
@@ -1052,6 +1155,7 @@
     const boundary = start ? log[start - 1] : null;
     const task = boundary && boundary.type === 'user' ? boundary.text : rv.task;
     const groups = new Map(steps.map(s => [s.id, []]));
+    const stepPhase = new Map();
     const loose = [];
     let pending = [];
     let terminal = '';
@@ -1060,6 +1164,7 @@
       if (ev.type === 'run/step' || (ev.type === 'journal' && ev.kind === 'run/step')) {
         const p = ev.payload || ev;
         pending = [];
+        if (p.step != null) stepPhase.set(Number(p.step), p.phase);
         const tools = Array.isArray(p.tools) ? p.tools : [];
         const known = groups.has(p.phase) && steps.filter(s => s.id === p.phase).length === 1;
         const valid = p.toolCount == null || p.toolCount === tools.length;
@@ -1077,8 +1182,9 @@
           item = matches[0];
           pending.splice(pending.indexOf(item), 1);
         } else {
-          item = {name:ev.name || 'tool'};
-          loose.push(item);
+          const phase = ev.step != null ? stepPhase.get(Number(ev.step)) : '';
+          item = {name:ev.name || 'tool', step: ev.step};
+          (phase && groups.has(phase) ? groups.get(phase) : loose).push(item);
         }
         item.status = ev.ok === false ? 'failed' : ev.ok === true ? 'done' : 'pending';
         item.detail = ev.detail || '';
@@ -1368,6 +1474,10 @@
       if (!$('#palette').hidden) closePalette();
       if (!$('#settingsMenu').hidden) $('#settingsMenu').hidden = true;
       if (!$('#overlay').hidden) closeModal();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !$('#fileViewer').hidden) {
+      e.preventDefault();
+      openFind();
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();

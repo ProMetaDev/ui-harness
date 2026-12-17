@@ -86,7 +86,7 @@
       </div>
     </main>
 
-    <section class="file-viewer" id="fileViewer" aria-label="只读文件查看器" hidden>
+    <section class="file-viewer" id="fileViewer" aria-label="文件查看器" hidden>
       <div class="file-viewer-head">
         <div class="file-tabs" id="fileTabs" aria-label="已打开的文件"></div>
         <button class="file-panel-close" id="fileViewerClose" type="button" title="返回工作台" aria-label="关闭文件查看器">×</button>
@@ -94,12 +94,25 @@
       <div class="file-viewer-path">
         <div class="file-crumbs" id="fileCrumbs" aria-label="文件路径"></div>
         <button class="btn ghost" id="fileCopyPath" type="button">复制路径</button>
+        <button class="btn ghost" id="fileFindBtn" type="button" title="查找 Ctrl+F">查找</button>
+        <button class="btn ghost" id="fileEditBtn" type="button">编辑</button>
+        <button class="btn primary" id="fileSaveBtn" type="button" hidden>保存</button>
+        <button class="btn" id="fileCancelBtn" type="button" hidden>取消</button>
+      </div>
+      <div class="file-find" id="fileFindBar" hidden>
+        <input id="fileFindInput" type="search" placeholder="在文件中查找…" aria-label="在文件中查找">
+        <span id="fileFindInfo" role="status"></span>
+        <button class="btn ghost" id="fileFindPrev" type="button" aria-label="上一处">↑</button>
+        <button class="btn ghost" id="fileFindNext" type="button" aria-label="下一处">↓</button>
+        <button class="btn ghost" id="fileFindClose" type="button" aria-label="关闭查找">×</button>
       </div>
       <div class="file-source" id="fileSource" tabindex="0" aria-label="文件正文">
         <pre class="file-lines" id="fileLines" aria-hidden="true"></pre>
         <pre class="file-code" id="fileCode"></pre>
+        <div class="file-minimap" id="fileMinimap" aria-hidden="true"></div>
       </div>
-      <div class="file-status"><span>只读</span><span id="fileInfo" role="status"></span></div>
+      <textarea class="file-editor" id="fileEditor" spellcheck="false" aria-label="编辑文件" hidden></textarea>
+      <div class="file-status"><span id="fileMode">只读</span><span id="fileInfo" role="status"></span></div>
     </section>
 
     <aside class="right" aria-label="执行指标与审计">

@@ -1203,6 +1203,19 @@ pub fn find<'a>(tools: &'a [Tool], name: &str) -> Option<&'a Tool> {
     tools.iter().find(|t| t.name == name)
 }
 
+/// UI 展示用工具分类。分类只在这里定义一次，`/api/meta` 直接输出给前端。
+pub fn category(name: &str) -> &'static str {
+    match name {
+        "plan" | "todo" => "任务",
+        "grep" | "patch" | "fs_search" => "代码",
+        "shell" => "命令",
+        "tree" | "fs_read" | "fs_write" | "fs_edit" | "fs_append" | "fs_mv" => "文件",
+        "plugin_call" | "mcp_call" => "扩展",
+        "skill" => "上下文",
+        _ => "其它",
+    }
+}
+
 /// 一次调用是否在声明里写了工作区。
 ///
 /// 只认 `fs.write`：`fs_write` / `fs_edit` / `fs_append` / `fs_mv` / `patch` 与
