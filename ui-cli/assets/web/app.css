@@ -565,6 +565,7 @@ button.task-tree-node:hover { color: var(--signal); }
 .chain-status { color: var(--console-muted); }
 .chain-status.verified { color: var(--signal); }
 .chain-status.live { color: var(--signal); }
+.chain-status.live::before { content: '●'; margin-right: 4px; animation: dot-pulse 1.1s ease-in-out infinite; }
 .chain-status.error { color: var(--amber); }
 .chain-blocks { position: relative; display: flex; align-items: center; gap: 4px; height: 28px; margin: 8px 0 7px; }
 .chain-blocks::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed var(--console-line); }
@@ -577,6 +578,10 @@ button.task-tree-node:hover { color: var(--signal); }
 .chain-foot #chainCount { color: var(--console-muted); }
 
 /* Motion: quiet signal, not decoration */
+.topbar { animation: top-in .4s ease both; }
+.left { animation: left-in .45s ease both; }
+.center { animation: center-in .4s ease both; }
+.composer:focus-within { border-color: var(--signal); box-shadow: 0 0 0 1px color-mix(in srgb, var(--signal) 28%, transparent); }
 .workbench > .right { animation: rail-in .55s cubic-bezier(.2,.8,.2,1) both; }
 .msg { animation: msg-in .28s ease both; }
 .modal { animation: modal-in .18s ease both; }
@@ -589,6 +594,9 @@ button.task-tree-node:hover { color: var(--signal); }
 #runDot.running { animation: dot-pulse 1.15s ease-in-out infinite; }
 #runDot.waiting { animation: dot-pulse 1.7s ease-in-out infinite; }
 .workbench > .right { background-size: 22px 22px; animation: rail-in .55s cubic-bezier(.2,.8,.2,1) both, grid-drift 28s linear infinite; }
+@keyframes top-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+@keyframes left-in { from { opacity: 0; transform: translateX(-7px); } to { opacity: 1; transform: none; } }
+@keyframes center-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rail-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 @keyframes grid-drift { from { background-position: 0 0, 0 0; } to { background-position: 22px 22px, 22px 22px; } }
 @keyframes msg-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
