@@ -7,13 +7,15 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+<div class="app-bg" aria-hidden="true"></div>
 <div class="app">
   <header class="topbar">
     <div class="brand"><span class="brand-mark">UI</span>Harness<small>for developers</small></div>
     <nav class="topnav" aria-label="主导航"><button class="active" id="navWorkbench">工作台</button><button id="navRecord">记录</button></nav>
     <button class="project" id="projectBtn" aria-label="项目"><span class="dot done"></span><span class="repo" id="projectName">工作区</span><span class="branch" id="projectBranch">/ 本地</span></button>
     <span class="spacer"></span>
-    <a class="btn ghost" href="/advanced" title="完整审计界面" style="text-decoration:none">高级界面</a>
+    <button class="icon-btn" id="cmdBtn" type="button" title="命令面板 Ctrl K" aria-label="命令面板">⌘K</button>
+    <button class="icon-btn" id="themeBtn" type="button" title="外观：跟随系统 / 明亮 / 暗色" aria-label="切换外观">◐</button>
     <div class="avatar">UI</div>
   </header>
 
@@ -79,20 +81,25 @@
       <div class="composer-wrap">
         <div class="composer">
           <textarea id="input" aria-label="输入任务" placeholder="描述你想让 Agent 完成的事，例如：把 README 的安装步骤补全"></textarea>
-          <div class="composer-foot"><span class="hint">Enter 发送 · Shift+Enter 换行</span><button class="send" id="send" aria-label="发送">↑</button></div>
+          <div class="composer-foot"><button class="uu-button" id="uuButton" type="button" aria-label="UU 状态：空闲" title="UU · 点击查看当前状态"><svg class="uu uu-sm" data-mood="idle" viewBox="0 0 40 36" role="img" aria-label="UU"><title>UU</title><rect class="body" x="2" y="1" width="36" height="29" rx="10"/><rect class="foot" x="10" y="30" width="7" height="4" rx="2"/><rect class="foot" x="23" y="30" width="7" height="4" rx="2"/><g class="mood m-idle"><circle class="eye" cx="14" cy="15" r="2.6"/><circle class="eye" cx="26" cy="15" r="2.6"/></g><g class="mood m-happy"><path class="line" fill="none" d="M11 16l3-3 3 3M23 16l3-3 3 3"/></g><g class="mood m-error"><path class="line" fill="none" d="M12.5 12.5l5 5M17.5 12.5l-5 5M22.5 12.5l5 5M27.5 12.5l-5 5"/></g><g class="mood m-waiting"><path class="line" fill="none" d="M11 15h6M23 15h6"/></g><g class="mood m-thinking"><circle class="spin" cx="20" cy="15" r="6" fill="none" stroke="var(--bg)" stroke-width="2.4" stroke-dasharray="9 30"/></g><circle class="mood m-thinking" cx="20" cy="15" r="1.6" fill="var(--bg)"/></svg></button><span class="hint">Enter 发送 · Shift+Enter 换行</span><button class="send" id="send" aria-label="发送">↑</button></div>
         </div>
       </div>
     </main>
 
     <aside class="right" aria-label="执行指标与审计">
       <div class="right-top">
-        <div class="right-title"><b>本次执行</b><button aria-label="设置">⋯</button></div>
+        <div class="right-title"><b>本次执行</b><button class="icon-btn" id="settingsBtn" type="button" aria-label="设置" title="设置">⋯</button></div>
         <div class="run-state"><span class="dot" id="runDot"></span><b id="runText">空闲</b><span class="elapsed" id="elapsed"></span></div>
         <div class="metric-grid">
           <div class="metric"><b id="mFiles">—</b><span>修改文件</span></div>
           <div class="metric"><b><span class="up" id="mAdd">—</span> <span style="color:#a34b45" id="mDel">—</span></b><span>行变更</span></div>
           <div class="metric"><b><span id="mSteps">—</span> / 5</b><span>步骤</span></div>
           <div class="metric"><b id="mEvents">0</b><span>审计事件</span></div>
+        </div>
+        <div class="budget" aria-label="token 预算">
+          <div class="budget-head"><span>TOKEN BUDGET</span><span><b id="tok">0</b> / <span id="budgetMax">—</span></span></div>
+          <div class="bar"><i id="rbar"></i></div>
+          <div class="budget-foot"><span>USAGE</span><span id="rpct">0%</span></div>
         </div>
         <div class="audit-card"><div class="shield"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></div><div><b id="auditText">执行记录</b><small id="auditSub">等待任务开始</small></div><button id="auditBtn">查看 →</button></div>
       </div>
@@ -155,6 +162,47 @@
       </div>
     </div>
   </section>
+</div>
+
+<div class="palette" id="palette" hidden>
+  <div class="palette-box" role="dialog" aria-modal="true" aria-label="命令面板">
+    <input id="paletteInput" type="text" placeholder="输入命令…" aria-label="搜索命令" autocomplete="off">
+    <div class="palette-list" id="paletteList"></div>
+  </div>
+</div>
+<div class="menu" id="settingsMenu" hidden role="menu" aria-label="设置">
+  <button type="button" id="menuTheme" role="menuitem"><span>外观</span><b id="menuThemeLabel">自动</b></button>
+  <button type="button" id="menuMascot" role="menuitem"><span>显示 UU</span><b>开</b></button>
+  <button type="button" id="menuTour" role="menuitem"><span>重新看引导</span><kbd>?</kbd></button>
+</div>
+<div class="tour-hole" id="tourHole" hidden></div>
+<div class="tour-card" id="tourCard" hidden role="dialog" aria-labelledby="tourTitle">
+  <div class="tour-top"><span id="tourStep">01 / 04</span><button type="button" id="tourSkip">跳过</button></div>
+  <h3 id="tourTitle">开始一个任务</h3>
+  <p id="tourText"></p>
+  <div class="tour-actions">
+    <button type="button" id="tourBack">上一步</button>
+    <button type="button" class="primary" id="tourNext">下一步</button>
+  </div>
+</div>
+<div class="splash" id="splash" hidden>
+  <div class="splash-inner">
+    <div class="splash-logo">
+      <span class="u">U</span><span class="colon"><i></i><i></i></span><span class="i">I</span><span class="scan"></span>
+      <svg class="uu uu-splash" data-mood="idle" viewBox="0 0 40 36" role="img" aria-label="UU"><title>UU</title>
+        <rect class="body" x="2" y="1" width="36" height="29" rx="10"/><rect class="foot" x="10" y="30" width="7" height="4" rx="2"/><rect class="foot" x="23" y="30" width="7" height="4" rx="2"/>
+        <g class="mood m-idle"><circle class="eye" cx="14" cy="15" r="2.6"/><circle class="eye" cx="26" cy="15" r="2.6"/></g>
+        <g class="mood m-happy"><path class="line" fill="none" d="M11 16l3-3 3 3M23 16l3-3 3 3"/></g>
+        <g class="mood m-error"><path class="line" fill="none" d="M12.5 12.5l5 5M17.5 12.5l-5 5M22.5 12.5l5 5M27.5 12.5l-5 5"/></g>
+        <g class="mood m-waiting"><path class="line" fill="none" d="M11 15h6M23 15h6"/></g>
+        <g class="mood m-thinking"><circle class="spin" cx="20" cy="15" r="6" fill="none" stroke="var(--bg)" stroke-width="2.4" stroke-dasharray="9 30"/></g><circle class="mood m-thinking" cx="20" cy="15" r="1.6" fill="var(--bg)"/>
+      </svg>
+    </div>
+    <div class="splash-tag">Unleash your imagination</div>
+    <div class="splash-line"><span class="splash-title">INITIALIZING UI</span><span class="ticks" id="splashTicks"></span></div>
+    <div class="steps" id="splashSteps"></div>
+    <div class="splash-ok" id="splashOk" hidden>OK</div>
+  </div>
 </div>
 
 <div class="toast" id="toast"></div>

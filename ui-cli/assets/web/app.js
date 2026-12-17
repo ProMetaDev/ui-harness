@@ -9,14 +9,182 @@
     eventLog: [], approvalSeq: 0, checkpoint: '', changes: null,
     treePath: '', messageCount: 0, lastTurn: null,
     sessionQuery: '', sessionLimit: 20,
-    failed: false, lastTask: '', lastError: ''
+    failed: false, lastTask: '', lastError: '',
+    tokens: 0, budget: 0
   };
   let es = null;
   let reconnectTimer = null;
+  let themePref = 'auto';
+  let tourIndex = 0;
+  let paletteIndex = 0;
+  let paletteActions = [];
 
   function toast(text) {
     const t = $('#toast'); t.textContent = text; t.classList.add('show');
     clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 2400);
+  }
+
+  /* ---------- legacy moments: theme, UU, splash, palette, tour ---------- */
+  function applyTheme(pref) {
+    themePref = pref || 'auto';
+    const dark = themePref === 'dark' || (themePref === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    localStorage.setItem('ui-theme', themePref);
+    const label = {auto: '自动', light: '明亮', dark: '暗色'}[themePref] || '自动';
+    const menu = $('#menuThemeLabel'); if (menu) menu.textContent = label;
+    const btn = $('#themeBtn'); if (btn) btn.title = '外观：' + label;
+  }
+  function cycleTheme() {
+    const order = ['auto', 'light', 'dark'];
+    applyTheme(order[(order.indexOf(themePref) + 1) % order.length]);
+    toast('外观：' + ({auto: '跟随系统', light: '明亮', dark: '暗色'}[themePref] || '自动'));
+  }
+  function applyMascot(value) {
+    const on = value !== 'off';
+    document.documentElement.dataset.mascot = on ? 'on' : 'off';
+    localStorage.setItem('ui-mascot', on ? 'on' : 'off');
+    const b = $('#menuMascot b'); if (b) b.textContent = on ? '开' : '关';
+  }
+  function toggleMascot() {
+    applyMascot(document.documentElement.dataset.mascot === 'off' ? 'on' : 'off');
+  }
+  function setUuMood(mood) {
+    const btn = $('#uuButton'); if (!btn) return;
+    const labels = {idle: '空闲', thinking: '思考中', waiting: '等待审批', happy: '完成', error: '失败'};
+    btn.dataset.mood = mood;
+    const svg = btn.querySelector('.uu'); if (svg) svg.dataset.mood = mood;
+    btn.setAttribute('aria-label', 'UU 状态：' + (labels[mood] || mood));
+    btn.title = 'UU · ' + (labels[mood] || mood);
+  }
+  function updateBudget() {
+    const used = Number(state.tokens) || 0;
+    const budget = Number(state.budget) || 0;
+    const pct = budget > 0 ? Math.min(100, Math.round(used / budget * 100)) : 0;
+    const tok = $('#tok'), max = $('#budgetMax'), bar = $('#rbar'), pctEl = $('#rpct');
+    if (tok) tok.textContent = used.toLocaleString();
+    if (max) max.textContent = budget > 0 ? budget.toLocaleString() : '—';
+    if (bar) bar.style.width = pct + '%';
+    if (pctEl) pctEl.textContent = pct + '%';
+  }
+  function finishSplash() {
+    const s = $('#splash'); if (!s) return;
+    s.classList.add('gone');
+    setTimeout(() => { s.hidden = true; }, 300);
+    try {
+      if (!navigator.webdriver && !localStorage.getItem('ui-tour-seen') && !new URLSearchParams(location.search).has('shot')) {
+        setTimeout(() => startTour(false), 500);
+      }
+    } catch (_) {}
+  }
+  function runSplash() {
+    const s = $('#splash'); if (!s) return;
+    if (new URLSearchParams(location.search).has('shot') || new URLSearchParams(location.search).has('nosplash')) {
+      s.hidden = true; return;
+    }
+    s.hidden = false;
+    const ticks = $('#splashTicks');
+    if (ticks) {
+      ticks.textContent = '';
+      for (let i = 0; i < 5; i++) ticks.appendChild(document.createElement('i'));
+      Array.from(ticks.children).forEach((el, i) => setTimeout(() => el.classList.add('on'), 700 + i * 120));
+    }
+    const steps = $('#splashSteps');
+    if (steps) {
+      steps.textContent = '';
+      ['READY', 'JOURNAL', 'MODEL', 'TOOLS'].forEach((label, i) => {
+        const row = document.createElement('div');
+        const b = document.createElement('b'); b.textContent = label;
+        row.appendChild(b); row.appendChild(document.createTextNode('初始化'));
+        steps.appendChild(row);
+        setTimeout(() => row.classList.add('on'), 850 + i * 170);
+      });
+    }
+    setTimeout(() => { s.classList.add('settled'); const ok = $('#splashOk'); if (ok) ok.hidden = false; }, 1700);
+    setTimeout(finishSplash, 2500);
+  }
+  function tourStops() {
+    return [
+      {selector: '#input', title: '开始一个任务', text: '在中央输入框描述你想要的结果，Enter 发送，Shift+Enter 换行。'},
+      {selector: '#tools', title: '控制执行范围', text: '左侧工具按钮决定下一轮可用能力；灰色是关闭，亮起是开启。'},
+      {selector: '#reviewBtn', title: '审阅修改', text: '任务完成后点击这里查看 diff，逐文件、逐 hunk 接受或拒绝。'},
+      {selector: '#auditBtn, #navRecord', title: '审计与回放', text: '右侧审计卡或顶部“记录”可以校验 hash chain、回放事件和导出。'}
+    ];
+  }
+  function renderTour() {
+    const stops = tourStops();
+    const stop = stops[tourIndex];
+    const card = $('#tourCard'), hole = $('#tourHole');
+    if (!stop || !card || !hole) return;
+    const target = $(stop.selector.split(',')[0]);
+    if (target) {
+      const r = target.getBoundingClientRect();
+      hole.hidden = false;
+      hole.style.left = Math.max(4, r.left - 4) + 'px';
+      hole.style.top = Math.max(4, r.top - 4) + 'px';
+      hole.style.width = Math.max(12, r.width + 8) + 'px';
+      hole.style.height = Math.max(12, r.height + 8) + 'px';
+    } else {
+      hole.hidden = true;
+    }
+    $('#tourStep').textContent = String(tourIndex + 1).padStart(2, '0') + ' / ' + String(stops.length).padStart(2, '0');
+    $('#tourTitle').textContent = stop.title;
+    $('#tourText').textContent = stop.text;
+    $('#tourBack').disabled = tourIndex === 0;
+    $('#tourNext').textContent = tourIndex === stops.length - 1 ? '完成' : '下一步';
+    card.hidden = false;
+  }
+  function startTour(force) {
+    try { if (!force && localStorage.getItem('ui-tour-seen')) return; } catch (_) {}
+    tourIndex = 0;
+    renderTour();
+  }
+  function endTour() {
+    const card = $('#tourCard'), hole = $('#tourHole');
+    if (card) card.hidden = true;
+    if (hole) hole.hidden = true;
+    try { localStorage.setItem('ui-tour-seen', '1'); } catch (_) {}
+  }
+  function paletteActionsList() {
+    return [
+      {label: '新建会话', k: '', run: createSession},
+      {label: '打开项目', k: '', run: openProjectPicker},
+      {label: '切换到工作台', k: '', run: closeRecord},
+      {label: '打开执行记录', k: '', run: openRecord},
+      {label: '切换外观', k: '', run: cycleTheme},
+      {label: '显示 / 隐藏 UU', k: '', run: toggleMascot},
+      {label: '重新看引导', k: '?', run: () => startTour(true)}
+    ];
+  }
+  function renderPalette() {
+    const list = $('#paletteList'); if (!list) return;
+    const q = ($('#paletteInput').value || '').trim().toLowerCase();
+    paletteActions = paletteActionsList().filter((a) => !q || a.label.toLowerCase().includes(q));
+    if (paletteIndex >= paletteActions.length) paletteIndex = Math.max(0, paletteActions.length - 1);
+    list.textContent = '';
+    paletteActions.forEach((a, i) => {
+      const row = document.createElement('button');
+      row.type = 'button'; row.className = 'palette-row' + (i === paletteIndex ? ' on' : '');
+      const label = document.createElement('span'); label.textContent = a.label;
+      row.appendChild(label);
+      if (a.k) { const k = document.createElement('kbd'); k.textContent = a.k; row.appendChild(k); }
+      row.onclick = () => { closePalette(); a.run(); };
+      list.appendChild(row);
+    });
+  }
+  function openPalette() {
+    const p = $('#palette'); if (!p) return;
+    p.hidden = false; paletteIndex = 0;
+    const input = $('#paletteInput'); if (input) { input.value = ''; input.focus(); }
+    renderPalette();
+  }
+  function closePalette() {
+    const p = $('#palette'); if (p) p.hidden = true;
+    const input = $('#paletteInput'); if (input) input.value = '';
+  }
+  function runPaletteSelection() {
+    const a = paletteActions[paletteIndex];
+    if (!a) return;
+    closePalette(); a.run();
   }
   async function json(url, opts) {
     const r = await fetch(url, opts);
@@ -41,6 +209,8 @@
         json('/api/meta'), json('/api/ready'), json('/api/sessions'), json('/api/providers')
       ]);
       state.meta = meta; state.ready = ready;
+      state.budget = Number(ready.budget) || 0;
+      updateBudget();
       state.sessions = (sessions && sessions.sessions) || [];
       const name = basename(meta.workspace);
       $('#projectName').textContent = name;
@@ -363,7 +533,9 @@
     state.busy = busy;
     $('#stopBtn').disabled = !busy;
     const dot = $('#runDot'), txt = $('#runText');
-    if (busy) { state.failed = false; hideFailure(); }
+    if (busy) { state.failed = false; hideFailure(); setUuMood('thinking'); }
+    else if (state.failed) setUuMood('error');
+    else setUuMood('idle');
     if (!busy && state.failed) {
       dot.className = 'dot red';
       txt.textContent = '失败';
@@ -374,6 +546,7 @@
   }
   function showFailure(message) {
     state.failed = true;
+    setUuMood('error');
     state.lastError = message || '任务没有完成';
     const dot = $('#runDot'), txt = $('#runText');
     if (dot) dot.className = 'dot red';
@@ -686,6 +859,7 @@
       case 'tool':
         addTool(ev.name || 'tool', ev.detail || ''); break;
       case 'approval':
+        setUuMood('waiting');
         addApproval(ev); break;
       case 'approved':
         ['[data-approval-id="' + ev.approvalId + '"]'].forEach((sel) => { const n = $(sel); if (n) n.remove(); });
@@ -694,12 +868,17 @@
         addSystem('错误：' + (ev.message || '未知'));
         showFailure(ev.message || '任务执行出错');
         break;
+      case 'budget':
+        state.tokens = Number(ev.tokens) || state.tokens;
+        updateBudget();
+        break;
       case 'turn': {
         const reason = ev.reason || 'done';
         const stopped = reason === 'cancelled' || reason === 'cancel' || reason === 'cancelled-by-user';
         state.failed = !(reason === 'done' || stopped);
         state.lastError = state.failed ? ('结束原因：' + reason) : '';
         setBusy(false);
+        setUuMood(state.failed ? 'error' : (stopped ? 'idle' : 'happy'));
         refreshRun();
         break;
       }
@@ -933,8 +1112,74 @@
   $('#closeModal').onclick = closeModal;
   $('#overlay').onclick = (e) => { if (e.target === $('#overlay')) closeModal(); };
   $('#input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#overlay').hidden) closeModal(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (!$('#palette').hidden) closePalette();
+      if (!$('#settingsMenu').hidden) $('#settingsMenu').hidden = true;
+      if (!$('#overlay').hidden) closeModal();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if ($('#palette').hidden) openPalette(); else closePalette();
+    }
+    if (e.key === '?' && ['INPUT', 'TEXTAREA', 'SELECT'].indexOf(document.activeElement.tagName) < 0) startTour(true);
+  });
+  const themeBtn = $('#themeBtn');
+  if (themeBtn) themeBtn.onclick = cycleTheme;
+  const cmdBtn = $('#cmdBtn');
+  if (cmdBtn) cmdBtn.onclick = openPalette;
+  const settingsBtn = $('#settingsBtn');
+  if (settingsBtn) {
+    settingsBtn.onclick = (e) => {
+      e.stopPropagation();
+      const m = $('#settingsMenu'); if (m) m.hidden = !m.hidden;
+    };
+  }
+  const menuTheme = $('#menuTheme');
+  if (menuTheme) menuTheme.onclick = cycleTheme;
+  const menuMascot = $('#menuMascot');
+  if (menuMascot) menuMascot.onclick = toggleMascot;
+  const menuTour = $('#menuTour');
+  if (menuTour) menuTour.onclick = () => { $('#settingsMenu').hidden = true; startTour(true); };
+  const uuButton = $('#uuButton');
+  if (uuButton) {
+    uuButton.onclick = () => {
+      const labels = {idle: '空闲', thinking: '思考中', waiting: '等待审批', happy: '完成', error: '失败'};
+      toast('UU · ' + (labels[uuButton.dataset.mood || 'idle'] || '空闲'));
+    };
+  }
+  const paletteInput = $('#paletteInput');
+  if (paletteInput) {
+    paletteInput.addEventListener('input', () => { paletteIndex = 0; renderPalette(); });
+    paletteInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); paletteIndex = Math.min(paletteIndex + 1, Math.max(0, paletteActions.length - 1)); renderPalette(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); paletteIndex = Math.max(0, paletteIndex - 1); renderPalette(); }
+      if (e.key === 'Enter') { e.preventDefault(); runPaletteSelection(); }
+      if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+    });
+  }
+  const palette = $('#palette');
+  if (palette) palette.addEventListener('click', (e) => { if (e.target === palette) closePalette(); });
+  const tourNext = $('#tourNext');
+  if (tourNext) tourNext.onclick = () => {
+    const total = tourStops().length;
+    if (tourIndex >= total - 1) endTour(); else { tourIndex++; renderTour(); }
+  };
+  const tourBack = $('#tourBack');
+  if (tourBack) tourBack.onclick = () => { if (tourIndex > 0) { tourIndex--; renderTour(); } };
+  const tourSkip = $('#tourSkip');
+  if (tourSkip) tourSkip.onclick = endTour;
+  document.addEventListener('click', (e) => {
+    const m = $('#settingsMenu');
+    if (m && !m.hidden && !m.contains(e.target) && e.target !== $('#settingsBtn') && !$('#settingsBtn').contains(e.target)) m.hidden = true;
+  });
+  applyTheme(localStorage.getItem('ui-theme') || 'auto');
+  applyMascot(localStorage.getItem('ui-mascot') || 'on');
+  if (window.matchMedia) {
+    matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (themePref === 'auto') applyTheme('auto'); });
+  }
   setBusy(false);
+  runSplash();
   const projectBtn = $('#projectBtn');
   if (projectBtn) projectBtn.onclick = openProjectPicker;
   const workspaceCard = $('#workspaceCard');
