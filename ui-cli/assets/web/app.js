@@ -258,70 +258,175 @@
   function renderTools(tools) {
     const box = $('#tools'); if (!box) return;
     box.textContent = '';
-    tools.forEach((t) => {
-      const b = document.createElement('button');
-      b.className = 'tool on'; b.type = 'button';
-      b.dataset.name = t.name || '';
-      b.title = (t.summary || '') + ' · 点击切换下一轮是否启用';
-      const dot = document.createElement('span'); dot.className = 'tdot';
-      const ti = document.createElement('span'); ti.className = 'ti'; ti.textContent = '•';
-      b.appendChild(dot); b.appendChild(ti); b.appendChild(document.createTextNode(t.name || ''));
-      b.addEventListener('click', async () => {
-        b.classList.toggle('on');
-        b.setAttribute('aria-pressed', b.classList.contains('on') ? 'true' : 'false');
-        const selected = Array.from(box.querySelectorAll('.tool.on')).map((x) => x.dataset.name);
-        try {
-          await json('/api/runconfig', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({tools:selected})});
-          toast('工具集合已更新，下一轮生效');
-        } catch (e) { toast('工具设置失败：' + e.message); }
-      });
-      box.appendChild(b);
-    });
+    const groups = new Map(['文件', '代码', '命令', '观察', '其它'].map(label => [label, []]));
+    for (const t of tools) {
+      const name = t.name || '';
+      const label = /^(grep|fs_search|patch|code|lsp|git)/i.test(name) ? '代码'
+        : /^(fs_|file|tree)/i.test(name) ? '文件'
+        : /^(shell|exec|command|terminal)/i.test(name) ? '命令'
+        : /^(observe|inspect|watch|status|log|screenshot)/i.test(name) ? '观察' : '其它';
+      groups.get(label).push(t);
+    }
+    const buttons = [];
+    async function configure(include) {
+      const selected = buttons.filter(include).map(b => b.dataset.name);
+      const controls = box.querySelectorAll('button');
+      controls.forEach(b => { b.disabled = true; });
+      try {
+        await json('/api/runconfig', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({tools:selected})});
+        buttons.forEach(b => {
+          const on = selected.includes(b.dataset.name);
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+        toast('工具集合已更新，下一轮生效');
+      } catch (e) { toast('工具设置失败：' + e.message); }
+      finally { controls.forEach(b => { b.disabled = false; }); }
+    }
+    if (!tools.length) { box.textContent = '暂无可用工具'; return; }
+    const actions = fileElement('div', 'tool-actions', '');
+    for (const on of [true, false]) {
+      const action = fileElement('button', 'btn ghost', on ? '全部启用' : '全部关闭');
+      action.addEventListener('click', () => configure(() => on));
+      actions.appendChild(action);
+    }
+    box.appendChild(actions);
+    for (const [label, items] of groups) {
+      if (!items.length) continue;
+      const group = document.createElement('details');
+      group.className = 'tool-group';
+      group.open = true;
+      group.appendChild(fileElement('summary', '', `${label} · ${items.length}`));
+      for (const t of items) {
+        const b = fileElement('button', 'tool on', '');
+        b.dataset.name = t.name;
+        b.setAttribute('aria-pressed', 'true');
+        b.title = (t.summary || t.name) + ' · 点击切换下一轮是否启用';
+        const info = fileElement('span', 'tool-info', t.name);
+        info.appendChild(fileElement('small', '', t.summary || t.description || '暂无说明'));
+        b.append(fileElement('span', 'tdot', ''), info);
+        b.addEventListener('click', () => configure(item => item === b ? !item.classList.contains('on') : item.classList.contains('on')));
+        buttons.push(b);
+        group.appendChild(b);
+      }
+      box.appendChild(group);
+    }
   }
 
   /* ---------- files ---------- */
-  async function loadTree(path) {
-    state.treePath = path || '';
+  const fileTabs = new Map();
+  let activeFile = '';
+
+  function fileElement(tag, cls, text) {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.textContent = text;
+    if (tag === 'button') el.type = 'button';
+    return el;
+  }
+  function highlightFile() {
+    $$('#tree [data-file]').forEach(row => {
+      row.classList.toggle('selected', row.dataset.file === activeFile);
+    });
+  }
+  async function loadTree(path, container = $('#tree')) {
+    container.replaceChildren(fileElement('div', 'side-empty', '读取中…'));
     try {
-      const d = await json('/api/tree?path=' + encodeURIComponent(state.treePath));
-      const rows = d.entries || [];
-      const tree = $('#tree'); tree.textContent = '';
-      if (state.treePath) {
-        const up = document.createElement('button');
-        up.className = 'tree-row'; up.innerHTML = '<span class="caret">‹</span><span class="fi">▱</span><span class="fname">..</span>';
-        up.addEventListener('click', () => {
-          const parts = state.treePath.split('/').filter(Boolean);
-          parts.pop();
-          loadTree(parts.join('/'));
-        });
-        tree.appendChild(up);
+      const data = await json('/api/tree?path=' + encodeURIComponent(path));
+      if (data.error) throw new Error(data.error);
+      container.replaceChildren();
+      for (const entry of data.entries || []) {
+        const next = path ? path + '/' + entry.name : entry.name;
+        const row = fileElement('button', 'tree-row', '');
+        const caret = fileElement('span', 'caret', entry.dir ? '▸' : '');
+        row.title = next;
+        row.append(caret, fileElement('span', 'fi', entry.dir ? '▱' : '▤'),
+          fileElement('span', 'fname', entry.name));
+        container.append(row);
+        if (entry.dir) {
+          const children = fileElement('div', 'tree-children', '');
+          children.hidden = true;
+          container.append(children);
+          row.setAttribute('aria-expanded', 'false');
+          row.onclick = () => {
+            children.hidden = !children.hidden;
+            caret.textContent = children.hidden ? '▸' : '▾';
+            row.setAttribute('aria-expanded', String(!children.hidden));
+            if (!children.hidden && !children.childElementCount) loadTree(next, children);
+          };
+        } else {
+          row.dataset.file = next;
+          row.classList.toggle('selected', next === activeFile);
+          row.onclick = () => openFile(next);
+        }
       }
-      rows.forEach((e) => {
-        const b = document.createElement('button');
-        b.className = 'tree-row';
-        const caret = document.createElement('span'); caret.className = 'caret'; caret.textContent = e.dir ? '▸' : '';
-        const fi = document.createElement('span'); fi.className = 'fi'; fi.textContent = e.dir ? '▱' : '▤';
-        const fn = document.createElement('span'); fn.className = 'fname'; fn.textContent = e.name;
-        b.appendChild(caret); b.appendChild(fi); b.appendChild(fn);
-        b.addEventListener('click', () => {
-          const next = state.treePath ? state.treePath + '/' + e.name : e.name;
-          if (e.dir) loadTree(next); else openFile(next);
-        });
-        tree.appendChild(b);
-      });
-      if (!rows.length) {
-        const empty = document.createElement('div'); empty.className = 'side-empty'; empty.textContent = '空目录或无法读取';
-        tree.appendChild(empty);
-      }
-    } catch (e) {}
+      if (!container.childElementCount) container.append(fileElement('div', 'side-empty', '空目录'));
+    } catch (e) {
+      const retry = fileElement('button', 'tree-row', '读取失败，点击重试：' + e.message);
+      retry.onclick = () => loadTree(path, container);
+      container.replaceChildren(retry);
+    }
+  }
+  function hideFileViewer() {
+    $('#fileViewer').hidden = true;
+    $('.center').hidden = false;
+    activeFile = '';
+    highlightFile();
+  }
+  function renderFile() {
+    const tab = fileTabs.get(activeFile);
+    if (!tab) return hideFileViewer();
+    const tabs = $('#fileTabs');
+    tabs.replaceChildren();
+    for (const path of fileTabs.keys()) {
+      const group = fileElement('div', 'file-tab', '');
+      const select = fileElement('button', 'file-tab-name', basename(path));
+      select.title = path;
+      select.setAttribute('aria-pressed', String(path === activeFile));
+      select.onclick = () => { activeFile = path; renderFile(); };
+      const close = fileElement('button', 'file-tab-close', '×');
+      close.setAttribute('aria-label', '关闭 ' + path);
+      close.onclick = () => {
+        fileTabs.delete(path);
+        if (activeFile === path) activeFile = Array.from(fileTabs.keys()).pop() || '';
+        renderFile();
+      };
+      group.classList.toggle('active', path === activeFile);
+      group.append(select, close);
+      tabs.append(group);
+    }
+    const current = $('.file-tab.active', tabs);
+    if (current.offsetLeft < tabs.scrollLeft || current.offsetLeft + current.offsetWidth > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = current.offsetLeft;
+    $('#fileCrumbs').textContent = activeFile.split('/').join('  ›  ');
+    $('#fileCrumbs').title = activeFile;
+    $('#fileInfo').textContent = tab.info;
+    $('#fileCode').textContent = tab.text;
+    $('#fileLines').textContent = tab.lines;
+    $('#fileSource').scrollTop = $('#fileSource').scrollLeft = 0;
+    highlightFile();
   }
   async function openFile(path) {
+    const tab = {text:'', lines:'', info:'读取中…'};
+    fileTabs.set(path, tab);
+    activeFile = path;
+    $('.center').hidden = true;
+    $('#fileViewer').hidden = false;
+    renderFile();
+    if (window.innerWidth <= 780) $('#fileViewer').scrollIntoView({block:'start'});
     try {
       const d = await json('/api/file?path=' + encodeURIComponent(path));
-      if (!d.ok) { toast(d.error || '无法读取文件'); return; }
-      openModal(path, (d.bytes || 0) + ' 字节' + (d.truncated ? ' · 已截断' : ''), d.text || '', true);
-    } catch (e) { toast('无法读取文件：' + e.message); }
+      if (!d.ok) throw new Error(d.error || '无法读取文件');
+      tab.text = d.text || '';
+      tab.lines = tab.text.split(/\r\n?|\n/).map((_, i) => i + 1).join('\n');
+      tab.info = (d.bytes || 0) + ' 字节' + (d.truncated ? ' · 已截断' : '');
+    } catch (e) { tab.info = '读取失败：' + e.message; }
+    if (activeFile === path && fileTabs.get(path) === tab) renderFile();
   }
+  $('#fileViewerClose').onclick = hideFileViewer;
+  $('#fileCopyPath').onclick = async () => {
+    try { await navigator.clipboard.writeText(activeFile); toast('已复制相对路径'); }
+    catch (e) { window.prompt('请复制相对路径', activeFile); }
+  };
 
   /* ---------- tasks ---------- */
   function renderTasks() {
@@ -581,6 +686,7 @@
       if (auditSub) auditSub.textContent = st.busy ? '任务执行中' : state.checkpoint ? '本次修改已记录' : '等待任务开始';
       if (!st.busy && state.checkpoint && !(rv && rv.steps)) updateFlow({type:'turn'});
       if (rv && rv.steps) renderRunView(rv);
+      else renderTaskTree();
       if (state.checkpoint && cks.length) {
         const diff = await json('/api/diff?checkpoint=' + encodeURIComponent(state.checkpoint));
         state.changes = diff;
@@ -694,39 +800,70 @@
     };
   }
   function openProjectPicker() {
-    openModal('打开项目', '启动独立的 ui serve 并在新标签页打开', '', false);
+    openModal('选择工作区', '其他工作区会在新标签页启动独立服务，当前窗口不热切换', '', false);
+    const current = (state.meta && state.meta.workspace) || '';
+    const key = 'ui-recent-workspaces';
+    function recentPaths() {
+      try {
+        const paths = JSON.parse(localStorage.getItem(key) || '[]');
+        return Array.isArray(paths) ? [...new Set(paths.filter(p => typeof p === 'string' && p.trim()))].slice(0, 8) : [];
+      } catch (_) { return []; }
+    }
     const body = $('#modalBody');
-    body.textContent = '';
-    const label = document.createElement('label');
-    label.style.cssText = 'display:block;font-size:12px;color:var(--muted);margin-bottom:6px';
-    label.textContent = '项目文件夹路径';
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.id = 'projectPathInput';
+    body.innerHTML = '<div class="workspace-picker"><b>当前工作区</b><div id="projectCurrent"></div>' +
+      '<b>最近打开的工作区</b><div id="projectRecent"></div>' +
+      '<label for="projectPathInput">打开其他工作区</label><input type="text" id="projectPathInput" autocomplete="off"></div>';
+    const input = $('#projectPathInput');
     input.placeholder = '/path/to/project 或 C:\\path\\to\\project';
-    input.style.cssText = 'width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px';
-    const hint = document.createElement('p');
-    hint.style.cssText = 'margin:9px 0 0;color:var(--muted);font-size:12px;line-height:1.55';
-    hint.textContent = '当前窗口不会被替换；新窗口使用同一套模型启动参数和该项目的 .ui 配置。';
-    body.appendChild(label); body.appendChild(input); body.appendChild(hint);
-    $('#modalFoot').innerHTML = '<span class="hint" id="projectPickerHint"></span>' +
+    $('#modalFoot').innerHTML = '<span class="hint" id="projectPickerHint" role="status"></span>' +
       '<button class="btn" id="projectCancel">取消</button>' +
       '<button class="btn" id="projectOpen">打开</button>';
-    const open = async () => {
-      const path = input.value.trim();
-      if (!path) { hint.textContent = '请输入项目路径'; input.focus(); return; }
-      $('#projectPickerHint').textContent = '正在启动…';
+    const hint = $('#projectPickerHint'), submit = $('#projectOpen');
+    const open = async (path) => {
+      if (submit.disabled) return;
+      path = path.trim();
+      if (!path) { hint.textContent = '请输入工作区路径'; input.focus(); return; }
+      if (path === current) { closeModal(); return; }
+      submit.disabled = true;
+      hint.textContent = '正在启动…';
+      const tab = window.open('about:blank', '_blank');
+      if (tab) tab.opener = null;
       try {
         const d = await json('/api/project/open', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({path})});
-        const tab = window.open(d.url, '_blank', 'noopener');
-        if (!tab) { hint.textContent = '已启动，但浏览器拦截了新窗口：' + d.url; return; }
-        closeModal();
-        toast('已在新标签页打开项目');
-      } catch (e) { hint.textContent = '打开失败：' + e.message; }
+        if (!d || d.ok === false || !d.url) throw new Error((d && (d.error || d.reason)) || '服务未返回工作区地址');
+        const url = new URL(d.url);
+        if (!['http:', 'https:'].includes(url.protocol)) throw new Error('工作区地址无效');
+        try { localStorage.setItem(key, JSON.stringify([path, ...recentPaths().filter(p => p !== path)].slice(0, 8))); }
+        catch (_) { toast('无法保存最近工作区'); }
+        if (tab && !tab.closed) {
+          tab.location.replace(url.href);
+          if (input.isConnected) closeModal();
+        } else {
+          hint.textContent = '服务已启动，新标签页未打开。';
+          const link = document.createElement('a');
+          link.href = url.href; link.target = '_blank'; link.rel = 'noopener';
+          link.textContent = '手动打开工作区'; hint.appendChild(link);
+        }
+      } catch (e) {
+        if (tab && !tab.closed) tab.close();
+        hint.textContent = '打开失败：' + e.message;
+      } finally { submit.disabled = false; }
     };
+    function addPath(container, path) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'workspace-choice';
+      button.textContent = path; button.title = path;
+      button.onclick = () => open(path);
+      container.appendChild(button);
+    }
+    if (current) addPath($('#projectCurrent'), current);
+    else $('#projectCurrent').textContent = '尚未读取到当前工作区';
+    const recent = recentPaths().filter(p => p !== current);
+    if (!recent.length) $('#projectRecent').textContent = '暂无最近打开的工作区';
+    recent.forEach(path => addPath($('#projectRecent'), path));
     $('#projectCancel').onclick = closeModal;
-    $('#projectOpen').onclick = open;
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); open(); } });
+    submit.onclick = () => open(input.value);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); open(input.value); } });
     input.focus();
   }
   async function openRecord() {
@@ -895,10 +1032,124 @@
         break;
     }
     updateFlow(ev);
+    if (ev.type === 'session-switched' || ev.type === 'user') {
+      taskTreeCollapsed.clear();
+      state.runview = null;
+      refreshRun();
+    }
+    renderTaskTree();
     $('#mEvents').textContent = state.eventLog.length;
     scrollBottom();
   }
+  const taskTreeCollapsed = new Set();
+  function renderTaskTree() {
+    const host = $('#taskTree'); if (!host) return;
+    const rv = state.runview || {};
+    const steps = Array.isArray(rv.steps) ? rv.steps : [];
+    const log = state.eventLog;
+    let start = log.length;
+    while (start && !['user', 'session-switched'].includes(log[start - 1].type)) start--;
+    const boundary = start ? log[start - 1] : null;
+    const task = boundary && boundary.type === 'user' ? boundary.text : rv.task;
+    const groups = new Map(steps.map(s => [s.id, []]));
+    const loose = [];
+    let pending = [];
+    let terminal = '';
+    for (let i = start; i < log.length; i++) {
+      const ev = log[i];
+      if (ev.type === 'run/step' || (ev.type === 'journal' && ev.kind === 'run/step')) {
+        const p = ev.payload || ev;
+        pending = [];
+        const tools = Array.isArray(p.tools) ? p.tools : [];
+        const known = groups.has(p.phase) && steps.filter(s => s.id === p.phase).length === 1;
+        const valid = p.toolCount == null || p.toolCount === tools.length;
+        const target = known && valid ? groups.get(p.phase) : loose;
+        tools.forEach(name => {
+          if (typeof name !== 'string' || !name) return;
+          const item = {name, status:'pending', detail:''};
+          target.push(item);
+          pending.push(item);
+        });
+      } else if (ev.type === 'tool') {
+        const matches = pending.filter(item => item.name === ev.name);
+        let item;
+        if (matches.length) {
+          item = matches[0];
+          pending.splice(pending.indexOf(item), 1);
+        } else {
+          item = {name:ev.name || 'tool'};
+          loose.push(item);
+        }
+        item.status = ev.ok === false ? 'failed' : ev.ok === true ? 'done' : 'pending';
+        item.detail = ev.detail || '';
+      } else if (['events-dropped', 'turn', 'error', 'task-cancelled'].includes(ev.type)) {
+        pending = [];
+        if (ev.type === 'error') terminal = 'failed';
+        if (ev.type === 'turn') terminal = !ev.reason || ev.reason === 'done' ? 'done' : /^cancel/.test(ev.reason) ? 'pending' : 'failed';
+      }
+    }
+    if (state.busy && !terminal && pending.length) pending[0].status = 'active';
+    host.textContent = '';
+    const hasTools = loose.length || Array.from(groups.values()).some(items => items.length);
+    if (!hasTools && (!steps.length || (rv.status === 'idle' && (!task || task === '新任务') && !(boundary && boundary.type === 'user')))) {
+      const empty = document.createElement('div');
+      empty.className = 'task-tree-empty';
+      empty.textContent = '还没有可显示的任务步骤';
+      host.appendChild(empty); return;
+    }
+    function statusOf(value) {
+      if (['failed', 'error'].includes(value)) return 'failed';
+      if (['done', 'completed', 'success'].includes(value)) return 'done';
+      if (['running', 'active'].includes(value)) return 'active';
+      return 'pending';
+    }
+    function node(parent, key, label, status, detail, expandable) {
+      const row = document.createElement('div'); row.className = 'task-tree-row ' + status;
+      const children = document.createElement('div'); children.className = 'task-tree-children';
+      const toggle = document.createElement(expandable ? 'button' : 'span');
+      toggle.className = 'task-tree-toggle';
+      if (expandable) {
+        toggle.type = 'button';
+        const sync = () => {
+          children.hidden = taskTreeCollapsed.has(key);
+          toggle.textContent = children.hidden ? '▸' : '▾';
+          toggle.setAttribute('aria-expanded', String(!children.hidden));
+          toggle.setAttribute('aria-label', (children.hidden ? '展开' : '折叠') + label);
+        };
+        toggle.onclick = () => {
+          if (taskTreeCollapsed.has(key)) taskTreeCollapsed.delete(key);
+          else taskTreeCollapsed.add(key);
+          sync();
+        };
+        sync();
+      }
+      const button = document.createElement('button'); button.type = 'button';
+      button.className = 'task-tree-node'; button.title = detail || label;
+      const text = document.createElement('span'); text.textContent = label;
+      const badge = document.createElement('small');
+      badge.textContent = {pending:'等待', active:'进行中', done:'完成', failed:'失败'}[status];
+      button.append(text, badge); button.onclick = openRecord;
+      row.append(toggle, button); parent.appendChild(row);
+      if (expandable) parent.appendChild(children);
+      return children;
+    }
+    const rootStatus = terminal || statusOf(state.busy && rv.status !== 'waiting_approval' ? 'running' : rv.status);
+    const root = node(host, 'root', task || '当前会话', rootStatus, task, true);
+    function branch(key, label, status, detail, items) {
+      const group = node(root, key, label, status, detail, items.length > 0);
+      items.forEach(item => node(group, '', item.name, item.status, item.detail, false));
+    }
+    steps.forEach(s => {
+      const status = s.status === 'paused' && rootStatus === 'failed' ? 'failed' : statusOf(s.status);
+      branch('step:' + s.id, s.label || s.id, status, s.detail, groups.get(s.id));
+    });
+    if (loose.length) {
+      const status = ['failed', 'active', 'pending', 'done'].find(value => loose.some(item => item.status === value));
+      branch('loose', '未归属', status, '', loose);
+    }
+  }
   function renderRunView(rv) {
+    renderTaskTree();
     const flow = $('#flow'); if (!flow || !rv || !rv.steps) return;
     const icons = {understand:'✓', plan:'✓', edit:'✎', verify:'✓', review:'▤'};
     flow.textContent = '';

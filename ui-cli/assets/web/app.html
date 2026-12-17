@@ -86,6 +86,22 @@
       </div>
     </main>
 
+    <section class="file-viewer" id="fileViewer" aria-label="只读文件查看器" hidden>
+      <div class="file-viewer-head">
+        <div class="file-tabs" id="fileTabs" aria-label="已打开的文件"></div>
+        <button class="file-panel-close" id="fileViewerClose" type="button" title="返回工作台" aria-label="关闭文件查看器">×</button>
+      </div>
+      <div class="file-viewer-path">
+        <div class="file-crumbs" id="fileCrumbs" aria-label="文件路径"></div>
+        <button class="btn ghost" id="fileCopyPath" type="button">复制路径</button>
+      </div>
+      <div class="file-source" id="fileSource" tabindex="0" aria-label="文件正文">
+        <pre class="file-lines" id="fileLines" aria-hidden="true"></pre>
+        <pre class="file-code" id="fileCode"></pre>
+      </div>
+      <div class="file-status"><span>只读</span><span id="fileInfo" role="status"></span></div>
+    </section>
+
     <aside class="right" aria-label="执行指标与审计">
       <div class="right-top">
         <div class="right-title"><b>本次执行</b><button class="icon-btn" id="settingsBtn" type="button" aria-label="设置" title="设置">⋯</button></div>
@@ -107,6 +123,9 @@
         <div class="flow-title"><b>任务流程</b><span>模型执行 · 实时记录</span></div>
         <div class="flow-sub">每个节点都对应一段可验证的执行记录。</div>
         <div class="flow" id="flow"></div>
+        <section class="task-tree" id="taskTree" aria-label="任务树">
+          <div class="task-tree-empty">还没有可显示的任务步骤</div>
+        </section>
         <div class="flow-note"><b>✓ 每一步都在写入执行记录</b><br>完成后可从这里看到一个完整、可验证的任务轨迹。</div>
       </div>
     </aside>
