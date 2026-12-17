@@ -7,7 +7,7 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ---
 
-> **当前版本 0.5.12：统一产品内弹窗。**
+> **当前版本 0.5.12：Atelier Instrument 高级工作台。**
 > 0.4.0 新增 `ui run --require-write`，并收紧了编辑闭环与评测口径；
 > 0.4.1 修复 `grep(path=<单个文件>)` 命中被静默丢弃的缺陷（见 [docs/61](docs/61-v0.4.1.md)）。
 > 0.4.2 修复 `ui run --help` / `ui verify --help` 被当成真实调用的问题（见 [docs/62](docs/62-v0.4.2.md)）。
@@ -25,13 +25,17 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 > 0.5.10 Agent 写 `run/plan` 与 `run/step`；RunView 优先使用这些事件，`source=events`（见 [docs/76](docs/76-v0.5.10.md)）；
 > 项目按钮可在新标签页启动另一个 workspace 的独立服务（见 [docs/77](docs/77-v0.5.10-project-picker.md)）。
 > 0.5.11 工作区卡片可点击、任务区“＋”真正新建会话、移除静态 `/ main` 误导（见 [docs/78](docs/78-v0.5.11.md)）。
-> 0.5.12 新建会话与归档改用产品内弹窗，移除浏览器原生 prompt/confirm（见 [docs/79](docs/79-v0.5.12.md)）。
-> 最近公开 tag：`v0.5.11`；0.5.12 待发。
+> 0.5.12 新建会话与归档改用产品内弹窗，移除浏览器原生 prompt/confirm（见 [docs/79](docs/79-v0.5.12.md)）；
+> 一个高级工作台：Atelier Instrument 视觉、恢复 splash/UU/主题/命令面板/tour/预算条、VS Code 式文件树与编辑/查找/minimap、工具后端分类、工作区选择器、任务树和文件保存（见 [docs/80](docs/80-v0.5.12-instrument.md)）。
+> 最近公开 tag：`v0.5.12`。
 > 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
 > 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
 
-## 当前状态（2026-12-16）
+## 当前状态（2026-12-17）
 
+- **0.5.12**：一个高级工作台；恢复旧版 splash/UU/主题/命令面板/tour/预算条，加入
+  Atelier Instrument 视觉、VS Code 式文件树/编辑/查找/minimap、工具后端分类、
+  工作区选择器、任务树和文件保存。见 [docs/80](docs/80-v0.5.12-instrument.md)。
 - **0.5.11**：工作区卡片可点击，任务区“＋”会真正新建会话，顶部导航状态同步，
   静态 `/ main` 文案已移除。见 [docs/78](docs/78-v0.5.11.md)。
 - **0.5.10**：Agent 每个 turn 写 `run/plan`，每个模型步写 `run/step`；
