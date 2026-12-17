@@ -87,6 +87,25 @@ impl Registry {
     }
 }
 
+/// 用结构化 argv/env 构造模型进程。env 不进入 Unix 命令行，Windows 也不解析
+/// POSIX `VAR=val command` 前缀；这条入口供 main.rs 和 server.rs 共用。
+pub fn model_for(
+    provider: &Provider,
+) -> Result<Box<dyn ui_core::model::Model + Send>, String> {
+    if provider.cmd.is_empty() {
+        return Err(format!("provider {} 的 cmd 为空", provider.name));
+    }
+    let mut env = provider.env.clone();
+    if !provider.model.is_empty() {
+        env.push(("UI_MODEL".to_string(), provider.model.clone()));
+    }
+    Ok(Box::new(ui_core::model::ExternalModel::new_structured(
+        &provider.name,
+        provider.cmd.clone(),
+        env,
+    )))
+}
+
 /// 默认去哪里找配置：`<workspace>/.ui/providers.json`
 pub fn default_path(workspace: &Path) -> PathBuf {
     workspace.join(".ui").join("providers.json")

@@ -14,7 +14,6 @@ use ui_core::agent::{ApprovalRequest, ApprovalResponse, ApprovalScope, Hooks};
 use ui_core::json::{self, Json};
 use ui_core::prompt::Snapshot;
 
-use ui_core::model::ExternalModel;
 use ui_core::tools::ToolResult;
 use ui_core::{Agent, AgentError, Decision};
 
@@ -124,6 +123,8 @@ struct Hub {
     bundles: std::path::PathBuf,
     /// 访问令牌（空 = 不校验）
     token: String,
+    /// 由项目选择器派生的子服务；限制数量并在 Hub 析构时回收。
+    project_children: Mutex<Vec<std::process::Child>>,
     /// 「跑一次」要执行的命令（None = 没有配置，按钮禁用）
     bench: Option<String>,
     lab_busy: AtomicBool,
@@ -154,6 +155,17 @@ struct Hub {
     /// **独立**的写锁把整段事务串起来，且绝不在持有 `rbac` 锁时再取它——
     /// 读请求只短暂碰 `rbac/users`，不会被落盘或审计的 IO 挡住。
     admin_write: Mutex<()>,
+}
+
+impl Drop for Hub {
+    fn drop(&mut self) {
+        if let Ok(mut children) = self.project_children.lock() {
+            for child in children.iter_mut() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1814,7 +1826,13 @@ pub fn serve(
         // `--token off` 明确表示不校验（本地脚本/截图用）
         Some("off") | Some("none") => String::new(),
         Some(t) => t.to_string(),
-        None => make_token()?,
+        // 项目选择器通过环境变量把父服务令牌交给子服务；不放进 argv，
+        // 避免出现在 ps / 进程命令行里。
+        None => std::env::var("UI_SERVE_TOKEN")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or(make_token()?),
     };
     hub0.bundles = match bundles {
         Some(p) => std::path::PathBuf::from(p),
@@ -2463,7 +2481,12 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
             } else {
                 hub.workspace.join(raw).to_string_lossy().to_string()
             };
-            match open_project_url(&raw_path) {
+            match open_project_url(
+                &raw_path,
+                &hub.token,
+                hub.trusted_proxy.is_some(),
+                &hub.project_children,
+            ) {
                 Ok(url) => json_response(
                     &mut stream,
                     &Json::obj(vec![("ok", Json::Bool(true)), ("url", Json::from(url.as_str()))])
@@ -4179,7 +4202,15 @@ fn valid_session(name: &str) -> bool {
         && ui_core::secrets::find(name).is_empty()
 }
 
-fn open_project_url(raw_path: &str) -> Result<String, String> {
+fn open_project_url(
+    raw_path: &str,
+    token: &str,
+    trusted_proxy: bool,
+    children: &Mutex<Vec<std::process::Child>>,
+) -> Result<String, String> {
+    if trusted_proxy {
+        return Err("受信代理模式默认禁用项目选择器；项目选择器只允许本机单用户使用".to_string());
+    }
     let raw = raw_path.trim();
     if raw.is_empty() {
         return Err("项目路径不能为空".to_string());
@@ -4235,15 +4266,40 @@ fn open_project_url(raw_path: &str) -> Result<String, String> {
     child_args.push("--port".into());
     child_args.push(port.to_string().into());
     let exe = std::env::current_exe().map_err(|e| format!("找不到 ui 可执行文件: {}", e))?;
-    Command::new(exe)
+    let mut kids = children.lock().unwrap();
+    kids.retain_mut(|child| match child.try_wait() {
+        Ok(None) => true,
+        _ => false,
+    });
+    if kids.len() >= 4 {
+        return Err("已打开的项目过多（上限 4 个），请先关闭一些项目服务".to_string());
+    }
+    let mut child = Command::new(exe)
         .args(&child_args)
         .current_dir(&path)
+        .env("UI_SERVE_TOKEN", token)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("启动项目服务失败: {}", e))?;
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    let mut ready = false;
+    for _ in 0..60 {
+        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            ready = true;
+            break;
+        }
+        if let Ok(Some(_)) = child.try_wait() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    if !ready {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("项目服务未能在 3 秒内启动".to_string());
+    }
+    kids.push(child);
     Ok(format!("http://127.0.0.1:{}/app", port))
 }
 
@@ -4256,15 +4312,7 @@ fn provider_model(
     let p = reg
         .pick(Some(name))
         .ok_or_else(|| format!("没有名为 `{}` 的 provider", name))?;
-    let mut head = String::new();
-    for (k, v) in &p.env {
-        head.push_str(&format!("{}={} ", k, v));
-    }
-    if !p.model.is_empty() {
-        head.push_str(&format!("UI_MODEL={} ", p.model));
-    }
-    let cmd = format!("{}{}", head, p.cmd.join(" "));
-    Ok(Box::new(ExternalModel::new(&p.name, &cmd)))
+    providers::model_for(p)
 }
 
 fn session_file(ws: &std::path::Path, name: &str) -> std::path::PathBuf {
@@ -9255,6 +9303,13 @@ mod tests {
         assert_eq!(a.len(), 32, "16 字节应当编码成 32 位十六进制: {}", a);
         assert!(a.bytes().all(|c| c.is_ascii_hexdigit()), "{}", a);
         assert_ne!(a, b, "两次令牌不能相同");
+    }
+
+    #[test]
+    fn project_picker_disabled_with_trusted_proxy() {
+        let kids = Mutex::new(Vec::new());
+        let err = open_project_url(".", "tok", true, &kids).unwrap_err();
+        assert!(err.contains("受信代理"), "{}", err);
     }
 
     #[test]

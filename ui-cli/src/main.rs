@@ -1489,16 +1489,8 @@ fn provider_model(args: &Args) -> Option<Result<Box<dyn Model + Send>, String>> 
                 names.join(", ")
             )
         })?;
-        // 适配器是 shell 命令：用环境变量前缀把模型名和附加配置传进去
-        let mut head = String::new();
-        for (k, v) in &p.env {
-            head.push_str(&format!("{}={} ", k, v));
-        }
-        if !p.model.is_empty() {
-            head.push_str(&format!("UI_MODEL={} ", p.model));
-        }
-        let cmd = format!("{}{}", head, p.cmd.join(" "));
-        Ok(Box::new(ExternalModel::new(&p.name, &cmd)) as Box<dyn Model + Send>)
+        // 结构化 argv + env，避免跨平台拼接与 Unix 命令行泄漏。
+        providers::model_for(p)
     })())
 }
 
@@ -1601,7 +1593,15 @@ fn cmd_setup(args: &Args) -> Result<i32, String> {
     if key.is_empty() {
         return Err("api_key 不能为空".to_string());
     }
-    let adapter = ask("适配器脚本（Node）", "tools/chat_compat.mjs")?;
+    // 发布包把 tools/chat_compat.mjs 放在可执行文件旁；优先用它，避免用户在
+    // 独立业务目录运行 `ui setup` 时找不到仓库里的相对路径。
+    let default_adapter = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("tools").join("chat_compat.mjs")))
+        .filter(|p| p.is_file())
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|| "tools/chat_compat.mjs".to_string());
+    let adapter = ask("适配器脚本（Node）", &default_adapter)?;
     let adapter_abs = std::fs::canonicalize(&adapter)
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or(adapter.clone());

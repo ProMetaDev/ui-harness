@@ -107,16 +107,18 @@ ARCHIVE="$OUT_DIR/$PKG_NAME.tar.gz"
 # 复用输出目录时先清掉同名旧目录，避免把历史文件打进新包。
 rm -rf -- "$PKG_DIR"
 mkdir -p "$PKG_DIR"
-cp -- "$SRC_BIN" "$PKG_DIR/ui"
-chmod 755 "$PKG_DIR/ui"
+BIN_NAME=ui
+[ "$TARGET" = windows ] && BIN_NAME=ui.exe
+cp -- "$SRC_BIN" "$PKG_DIR/$BIN_NAME"
+chmod 755 "$PKG_DIR/$BIN_NAME"
 # 首次使用向导默认引用 tools/chat_compat.mjs；发布包必须自带它，
 # 否则“ui setup → ui serve”在只有二进制的机器上会找不到适配器。
 mkdir -p "$PKG_DIR/tools"
 cp -- "$UI_ROOT/tools/chat_compat.mjs" "$PKG_DIR/tools/chat_compat.mjs"
 
 # 校验清单与二进制同目录，格式为 "<hash>  <文件名>"。
-HASH="$(sha256sum "$PKG_DIR/ui" | awk '{print $1}')"
-printf '%s  %s\n' "$HASH" ui > "$PKG_DIR/ui.sha256"
+HASH="$(sha256sum "$PKG_DIR/$BIN_NAME" | awk '{print $1}')"
+printf '%s  %s\n' "$HASH" "$BIN_NAME" > "$PKG_DIR/ui.sha256"
 
 COMMIT="$(git -C "$UI_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
 COMMIT="${COMMIT:-unknown}"
@@ -138,19 +140,19 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 tar -xzf "$ARCHIVE" -C "$TMP_DIR"
 CHECK_DIR="$TMP_DIR/$PKG_NAME"
 
-[ -f "$CHECK_DIR/ui" ] || die "自校验失败: 包内缺少 ui"
-[ -x "$CHECK_DIR/ui" ] || die "自校验失败: 包内 ui 不可执行"
+[ -f "$CHECK_DIR/$BIN_NAME" ] || die "自校验失败: 包内缺少 $BIN_NAME"
+[ -x "$CHECK_DIR/$BIN_NAME" ] || die "自校验失败: 包内 $BIN_NAME 不可执行"
 [ -f "$CHECK_DIR/ui.sha256" ] || die "自校验失败: 包内缺少 ui.sha256"
 [ -s "$CHECK_DIR/VERSION.txt" ] || die "自校验失败: 包内缺少 VERSION.txt"
 
 read -r WANT_HASH WANT_NAME < "$CHECK_DIR/ui.sha256" || die "自校验失败: 校验清单为空"
-[ "$WANT_NAME" = ui ] || die "自校验失败: 清单文件名是 $WANT_NAME，应为 ui"
-GOT_HASH="$(sha256sum "$CHECK_DIR/ui" | awk '{print $1}')"
+[ "$WANT_NAME" = "$BIN_NAME" ] || die "自校验失败: 清单文件名是 $WANT_NAME，应为 $BIN_NAME"
+GOT_HASH="$(sha256sum "$CHECK_DIR/$BIN_NAME" | awk '{print $1}')"
 [ "$WANT_HASH" = "$GOT_HASH" ] || die "自校验失败: sha256 不一致（清单 $WANT_HASH，实际 $GOT_HASH）"
 
 echo
 echo "== 发布完成 =="
 echo "包: $ARCHIVE"
 echo "目录: $PKG_DIR"
-echo "sha256: $HASH  ui"
+echo "sha256: $HASH  $BIN_NAME"
 echo "自校验: 通过"

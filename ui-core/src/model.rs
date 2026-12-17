@@ -504,6 +504,10 @@ impl Model for ScriptedModel {
 pub struct ExternalModel {
     name: String,
     command: String,
+    /// 结构化启动：argv[0] 是程序，其余是参数；env 通过 Command::envs 传给子进程。
+    /// 这条路径不经过 shell，Windows 也不再需要解析 POSIX `VAR=val cmd` 前缀。
+    argv: Option<Vec<String>>,
+    envs: Vec<(String, String)>,
 }
 
 impl ExternalModel {
@@ -511,6 +515,21 @@ impl ExternalModel {
         ExternalModel {
             name: name.to_string(),
             command: command.to_string(),
+            argv: None,
+            envs: Vec::new(),
+        }
+    }
+
+    pub fn new_structured(
+        name: &str,
+        argv: Vec<String>,
+        envs: Vec<(String, String)>,
+    ) -> ExternalModel {
+        ExternalModel {
+            name: name.to_string(),
+            command: String::new(),
+            argv: Some(argv),
+            envs,
         }
     }
 
@@ -569,34 +588,46 @@ fn needs_shell(cmd: &str) -> bool {
             ("repair", repair.map(Json::from).unwrap_or(Json::Null)),
         ]);
 
-        #[cfg(windows)]
-        let mut cmd = {
-            // Windows 的 cmd /C 对「以引号开头的命令」有去引号的历史行为，
-            // 无论用 arg 还是 raw_arg 都可能把 "C:\...\node.exe" 变成非法命令（实机踩到两次）。
-            // 适配器命令本质是「程序 + 参数」，直接拆成 argv 起进程最稳；
-            // 只有真的带 shell 元字符（| > & 等）时才退回 cmd。
-            match Self::split_command_line(&self.command) {
-                Some(parts) if !parts.is_empty() && !Self::needs_shell(&self.command) => {
-                    let mut c = Command::new(&parts[0]);
-                    c.args(&parts[1..]);
-                    c
-                }
-                _ => {
-                    use std::os::windows::process::CommandExt;
-                    let mut c = Command::new("cmd");
-                    c.arg("/C").raw_arg(&self.command);
-                    c
+        let mut cmd = if let Some(argv) = &self.argv {
+            if argv.is_empty() {
+                return Err("模型命令不能为空".to_string());
+            }
+            let mut c = Command::new(&argv[0]);
+            c.args(&argv[1..]);
+            c
+        } else {
+            #[cfg(windows)]
+            {
+                // Windows 的 cmd /C 对「以引号开头的命令」有去引号的历史行为，
+                // 无论用 arg 还是 raw_arg 都可能把 "C:\...\node.exe" 变成非法命令（实机踩到两次）。
+                // 适配器命令本质是「程序 + 参数」，直接拆成 argv 起进程最稳；
+                // 只有真的带 shell 元字符（| > & 等）时才退回 cmd。
+                match Self::split_command_line(&self.command) {
+                    Some(parts) if !parts.is_empty() && !Self::needs_shell(&self.command) => {
+                        let mut c = Command::new(&parts[0]);
+                        c.args(&parts[1..]);
+                        c
+                    }
+                    _ => {
+                        use std::os::windows::process::CommandExt;
+                        let mut c = Command::new("cmd");
+                        c.arg("/C").raw_arg(&self.command);
+                        c
+                    }
                 }
             }
+            #[cfg(not(windows))]
+            {
+                let mut c = Command::new("sh");
+                // 不用 -l：登录 shell 会先跑 profile，profile 里任何一句 echo 都会
+                // 混进 stdout，把「一行 JSON」的协议弄坏（真实踩过：多了个 "nvm"）。
+                c.arg("-c").arg(&self.command);
+                c
+            }
         };
-        #[cfg(not(windows))]
-        let mut cmd = {
-            let mut c = Command::new("sh");
-            // 不用 -l：登录 shell 会先跑 profile，profile 里任何一句 echo 都会
-            // 混进 stdout，把「一行 JSON」的协议弄坏（真实踩过：多了个 "nvm"）。
-            c.arg("-c").arg(&self.command);
-            c
-        };
+        if !self.envs.is_empty() {
+            cmd.envs(self.envs.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+        }
 
         let mut child = cmd
             .stdin(Stdio::piped())
