@@ -66,6 +66,33 @@
     if (bar) bar.style.width = pct + '%';
     if (pctEl) pctEl.textContent = pct + '%';
   }
+  function updateChain() {
+    const blocks = $('#chainBlocks'); if (!blocks) return;
+    const events = state.eventLog || [];
+    blocks.textContent = '';
+    const recent = events.slice(-18);
+    if (!recent.length) {
+      const genesis = document.createElement('span');
+      genesis.className = 'chain-empty';
+      genesis.textContent = 'GENESIS';
+      blocks.appendChild(genesis);
+    } else {
+      recent.forEach((ev, i) => {
+        const b = document.createElement('i');
+        b.className = 'chain-block' + (state.chainOk ? ' verified' : ' pending');
+        b.style.animationDelay = (i * 18) + 'ms';
+        b.title = (ev.type || 'event') + (ev.name ? ' · ' + ev.name : '') + (ev.detail ? ' · ' + String(ev.detail).slice(0, 80) : '');
+        blocks.appendChild(b);
+      });
+    }
+    let status = state.chainOk ? 'VERIFIED' : 'PENDING';
+    if (state.failed) status = 'ERROR';
+    else if (state.busy) status = 'LIVE';
+    const el = $('#chainStatus');
+    if (el) { el.textContent = status; el.className = 'chain-status ' + status.toLowerCase(); }
+    const count = $('#chainCount'); if (count) count.textContent = events.length + ' EVENTS';
+    const seq = $('#chainSeq'); if (seq) seq.textContent = 'SEQ ' + events.length;
+  }
   function finishSplash() {
     const s = $('#splash'); if (!s) return;
     s.classList.add('gone');
@@ -249,6 +276,7 @@
       renderTasks();
       const jstep = (ready.steps || []).find((s) => s.id === 'journal');
       state.chainOk = !!(jstep && /链完整/.test(jstep.detail || ''));
+      updateChain();
       if (!state.messageCount) { showWelcome(); updateFlow({type:'idle'}); }
       await loadTree('');
     } catch (e) {
@@ -758,6 +786,7 @@
   /* ---------- metrics / review ---------- */
   function setBusy(busy) {
     state.busy = busy;
+    updateChain();
     $('#stopBtn').disabled = !busy;
     const dot = $('#runDot'), txt = $('#runText');
     if (busy) { state.failed = false; hideFailure(); setUuMood('thinking'); }
@@ -773,6 +802,7 @@
   }
   function showFailure(message) {
     state.failed = true;
+    updateChain();
     setUuMood('error');
     state.lastError = message || '任务没有完成';
     const dot = $('#runDot'), txt = $('#runText');
@@ -800,6 +830,7 @@
       const [st, cps, rv] = await Promise.all([json('/api/state'), json('/api/checkpoints'), json('/api/runview')]);
       state.runview = rv;
       state.busy = !!st.busy;
+      updateChain();
       $('#stopBtn').disabled = !st.busy;
       const cks = Array.isArray(cps) ? cps : [];
       state.checkpoint = st.checkpoint || (cks[0] && cks[0].id) || '';
@@ -1161,6 +1192,7 @@
     }
     renderTaskTree();
     $('#mEvents').textContent = state.eventLog.length;
+    updateChain();
     scrollBottom();
   }
   const taskTreeCollapsed = new Set();

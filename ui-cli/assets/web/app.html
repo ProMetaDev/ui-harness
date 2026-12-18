@@ -117,7 +117,7 @@
 
     <aside class="right" aria-label="执行指标与审计">
       <div class="right-top">
-        <div class="right-title"><b>本次执行</b><button class="icon-btn" id="settingsBtn" type="button" aria-label="设置" title="设置">⋯</button></div>
+        <div class="right-title"><b>本次执行</b><span class="rail-kicker">AUDIT / RUN</span><button class="icon-btn" id="settingsBtn" type="button" aria-label="设置" title="设置">⋯</button></div>
         <div class="run-state"><span class="dot" id="runDot"></span><b id="runText">空闲</b><span class="elapsed" id="elapsed"></span></div>
         <div class="metric-grid">
           <div class="metric"><b id="mFiles">—</b><span>修改文件</span></div>
@@ -131,9 +131,14 @@
           <div class="budget-foot"><span>USAGE</span><span id="rpct">0%</span></div>
         </div>
         <div class="audit-card"><div class="shield"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></div><div><b id="auditText">执行记录</b><small id="auditSub">等待任务开始</small></div><button id="auditBtn">查看 →</button></div>
+        <div class="chain-strip" id="chainStrip" aria-label="审计链状态">
+          <div class="chain-head"><span class="chain-label">HASH CHAIN</span><span id="chainStatus">IDLE</span></div>
+          <div class="chain-blocks" id="chainBlocks"></div>
+          <div class="chain-foot"><span id="chainCount">0 EVENTS</span><span id="chainSeq">SEQ 0</span></div>
+        </div>
       </div>
       <div class="flow-wrap">
-        <div class="flow-title"><b>任务流程</b><span>模型执行 · 实时记录</span></div>
+        <div class="flow-title"><b>审计轨迹</b><span>AUDIT TRACE · LIVE</span></div>
         <div class="flow-sub">每个节点都对应一段可验证的执行记录。</div>
         <div class="flow" id="flow"></div>
         <section class="task-tree" id="taskTree" aria-label="任务树">
