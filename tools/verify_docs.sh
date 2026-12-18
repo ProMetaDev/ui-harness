@@ -135,8 +135,8 @@ cite() {
     bad "$a 不再指向「$needle」" "代码动了，文档里引用它的那句话就成了假话"
   fi
 }
-cite "agent.rs:921" "append_with_streamed_text"
-cite "agent.rs:552" "append_raw"
+cite "agent.rs:923" "append_with_streamed_text"
+cite "agent.rs:553" "append_raw"
 cite "memory.rs:325" "append_raw"
 cite "tools.rs:957" "pub fn registry"
 
