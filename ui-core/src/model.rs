@@ -53,6 +53,14 @@ pub trait Model {
     fn name(&self) -> &str;
     /// 每轮开始时重置模型内部的状态；默认不做事，供多轮编排实现覆盖。
     fn on_turn_start(&mut self, _turn: u64) {}
+    /// 取出本轮编排内部产生的审计事件（不影响工具/沙箱路径）。
+    fn take_trace(&mut self) -> Vec<(String, Json)> {
+        Vec::new()
+    }
+    /// 取出「调用失败但已经发生的子模型用量」，供 Agent 补账。
+    fn take_pending_usage(&mut self) -> Option<Vec<(String, u64)>> {
+        None
+    }
     fn respond(
         &mut self,
         snapshot: &Snapshot,
@@ -91,6 +99,9 @@ pub struct FusedModel {
     escalated: bool,
     planner_tokens_total: u64,
     max_planner_tokens: Option<u64>,
+    turn: u64,
+    trace: Vec<(String, Json)>,
+    pending_usage: Vec<(String, u64)>,
 }
 
 impl FusedModel {
@@ -110,6 +121,9 @@ impl FusedModel {
                 .ok()
                 .and_then(|v| v.trim().parse::<u64>().ok())
                 .filter(|n| *n > 0),
+            turn: 0,
+            trace: Vec::new(),
+            pending_usage: Vec::new(),
         }
     }
 
@@ -117,6 +131,16 @@ impl FusedModel {
         self.planner_tokens_total = self
             .planner_tokens_total
             .saturating_add(usage.unwrap_or(0));
+    }
+
+    fn note_role(&mut self, role: &str, usage: Option<u64>) {
+        if let Some(tokens) = usage {
+            self.pending_usage.push((role.to_string(), tokens));
+        }
+    }
+
+    fn trace_event(&mut self, kind: &str, payload: Json) {
+        self.trace.push((kind.to_string(), payload));
     }
 
     /// 在再次调用 planner 之前检查。已经完成的任务可以正常收尾；
@@ -171,14 +195,29 @@ impl Model for FusedModel {
         "fusion"
     }
 
-    fn on_turn_start(&mut self, _turn: u64) {
+    fn on_turn_start(&mut self, turn: u64) {
         // 每个 turn 都要重新规划；不能把上一轮的计划、审阅次数或升级状态带进下一轮。
+        self.turn = turn;
         self.planned = false;
         self.plan.clear();
         self.planning_usage = None;
         self.reviews = 0;
         self.revisions = 0;
         self.escalated = false;
+        self.trace.clear();
+        self.pending_usage.clear();
+    }
+
+    fn take_trace(&mut self) -> Vec<(String, Json)> {
+        std::mem::take(&mut self.trace)
+    }
+
+    fn take_pending_usage(&mut self) -> Option<Vec<(String, u64)>> {
+        if self.pending_usage.is_empty() {
+            None
+        } else {
+            Some(std::mem::take(&mut self.pending_usage))
+        }
     }
 
     fn respond(
@@ -187,6 +226,8 @@ impl Model for FusedModel {
         repair: Option<&str>,
         cancel: &crate::cancel::Cancel,
     ) -> Result<ModelResponse, String> {
+        self.trace.clear();
+        self.pending_usage.clear();
         if !self.planned {
             let mut planning = compact_planning_snapshot(snapshot);
             planning.text.push_str(
@@ -195,9 +236,21 @@ impl Model for FusedModel {
             self.check_planner_budget()?;
             let response = self.planner.respond(&planning, None, cancel)?;
             self.note_planner(response.usage_tokens);
+            self.note_role("planner", response.usage_tokens);
             self.plan = response.content.trim().to_string();
             self.planning_usage = response.usage_tokens;
             self.planned = true;
+            self.trace_event(
+                "fusion/plan",
+                Json::obj(vec![
+                    ("turn", Json::from(self.turn)),
+                    ("plan", Json::from(self.plan.as_str())),
+                    (
+                        "usageTokens",
+                        response.usage_tokens.map(Json::from).unwrap_or(Json::Null),
+                    ),
+                ]),
+            );
             if self.plan.is_empty() {
                 return Err("fusion planner returned an empty plan".to_string());
             }
@@ -220,17 +273,26 @@ impl Model for FusedModel {
             self.check_planner_budget()?;
             let fallback = self.planner.respond(&escalation, repair, cancel)?;
             self.note_planner(fallback.usage_tokens);
+            self.note_role("planner", fallback.usage_tokens);
             planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
             fallback
         } else {
             match self.executor.respond(&executing, repair, cancel) {
                 Ok(r) => {
+                    self.note_role("executor", r.usage_tokens);
                     executor_usage = r.usage_tokens.unwrap_or(0);
                     r
                 }
                 Err(e) if !self.escalated => {
                     // 子进程直接拒绝/解析失败也属于协议失败；让 planner 接管执行。
                     self.escalated = true;
+                    self.trace_event(
+                        "fusion/escalation",
+                        Json::obj(vec![
+                            ("turn", Json::from(self.turn)),
+                            ("reason", Json::from(e.as_str())),
+                        ]),
+                    );
                     let mut escalation = executing.clone();
                     escalation.text.push_str(&format!(
                         "\n[FUSION ESCALATION]\nexecutor 调用失败（{}）。你现在接管执行，仍按以下计划完成任务；必须使用工具修改/验证文件，最终只给简短验收总结。\n",
@@ -239,6 +301,7 @@ impl Model for FusedModel {
                     self.check_planner_budget()?;
                     let fallback = self.planner.respond(&escalation, repair, cancel)?;
                     self.note_planner(fallback.usage_tokens);
+                    self.note_role("planner", fallback.usage_tokens);
                     planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
                     fallback
                 }
@@ -251,6 +314,14 @@ impl Model for FusedModel {
         // planner 作为执行者接管一次。成本记在 planner 角色上。
         if response.protocol_error.is_some() && !self.escalated {
             self.escalated = true;
+            let reason = response.protocol_error.clone().unwrap_or_default();
+            self.trace_event(
+                "fusion/escalation",
+                Json::obj(vec![
+                    ("turn", Json::from(self.turn)),
+                    ("reason", Json::from(format!("protocol_error: {}", reason))),
+                ]),
+            );
             let mut escalation = snapshot.clone();
             escalation.text.push_str(&format!(
                 "\n\n[FUSION ESCALATION]\nexecutor 没有按协议返回工具调用。你现在接管执行，仍按以下计划完成任务；必须使用工具修改/验证文件，最终只给简短验收总结。\n[FUSION PLAN]\n{}\n[/FUSION PLAN]\n",
@@ -259,6 +330,7 @@ impl Model for FusedModel {
             self.check_planner_budget()?;
             let fallback = self.planner.respond(&escalation, repair, cancel)?;
             self.note_planner(fallback.usage_tokens);
+            self.note_role("planner", fallback.usage_tokens);
             planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
             response = fallback;
         }
@@ -279,8 +351,23 @@ impl Model for FusedModel {
             ));
             let reviewer = self.reviewer.as_mut().unwrap();
             let review = reviewer.respond(&review_snapshot, None, cancel)?;
+            self.note_role("reviewer", review.usage_tokens);
             reviewer_usage = reviewer_usage.saturating_add(review.usage_tokens.unwrap_or(0));
-            if !review_passed(&review.content) && self.revisions == 0 {
+            let passed = review_passed(&review.content);
+            self.trace_event(
+                "fusion/review",
+                Json::obj(vec![
+                    ("turn", Json::from(self.turn)),
+                    ("plan", Json::from(plan.as_str())),
+                    ("review", Json::from(review.content.as_str())),
+                    ("passed", Json::Bool(passed)),
+                    (
+                        "usageTokens",
+                        review.usage_tokens.map(Json::from).unwrap_or(Json::Null),
+                    ),
+                ]),
+            );
+            if !passed && self.revisions == 0 {
                 self.revisions += 1;
                 let mut replanning = compact_planning_snapshot(snapshot);
                 replanning.text.push_str(&format!(
@@ -290,9 +377,22 @@ impl Model for FusedModel {
                 self.check_planner_budget()?;
                 let replanned = self.planner.respond(&replanning, None, cancel)?;
                 self.note_planner(replanned.usage_tokens);
+                self.note_role("planner", replanned.usage_tokens);
                 planner_usage =
                     planner_usage.saturating_add(replanned.usage_tokens.unwrap_or(0));
                 let new_plan = replanned.content.trim().to_string();
+                self.trace_event(
+                    "fusion/replan",
+                    Json::obj(vec![
+                        ("turn", Json::from(self.turn)),
+                        ("plan", Json::from(new_plan.as_str())),
+                        ("review", Json::from(review.content.as_str())),
+                        (
+                            "usageTokens",
+                            replanned.usage_tokens.map(Json::from).unwrap_or(Json::Null),
+                        ),
+                    ]),
+                );
                 if !new_plan.is_empty() {
                     self.plan = new_plan;
                     let mut retry = snapshot.clone();
@@ -310,10 +410,12 @@ impl Model for FusedModel {
                         self.check_planner_budget()?;
                         let fallback = self.planner.respond(&escalation, repair, cancel)?;
                         self.note_planner(fallback.usage_tokens);
+                        self.note_role("planner", fallback.usage_tokens);
                         planner_usage = planner_usage.saturating_add(fallback.usage_tokens.unwrap_or(0));
                         response = fallback;
                     } else {
                         response = self.executor.respond(&retry, repair, cancel)?;
+                        self.note_role("executor", response.usage_tokens);
                         executor_usage =
                             executor_usage.saturating_add(response.usage_tokens.unwrap_or(0));
                     }
@@ -963,6 +1065,77 @@ mod tests {
         let ws = std::env::temp_dir().join(format!("ui-model-snapshot-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&ws);
         crate::prompt::build_snapshot(&ws, &[], &[], None, None, "", &[], "")
+    }
+
+    #[test]
+    fn fused_model_emits_plan_and_review_trace() {
+        let scenario = |content: &str| {
+            Json::obj(vec![
+                ("model", Json::from("scripted")),
+                (
+                    "steps",
+                    Json::Arr(vec![Json::obj(vec![("content", Json::from(content))])]),
+                ),
+            ])
+        };
+        let planner = ScriptedModel::from_json(&scenario("1. 修改文件")).unwrap();
+        let executor = ScriptedModel::from_json(&scenario("已完成")).unwrap();
+        let reviewer = ScriptedModel::from_json(&scenario("PASS")).unwrap();
+        let mut model = FusedModel::new(Box::new(planner), Box::new(executor))
+            .with_reviewer(Box::new(reviewer));
+        let snapshot = test_snapshot();
+        model
+            .respond(&snapshot, None, &crate::cancel::Cancel::new())
+            .unwrap();
+        let trace = model.take_trace();
+        let kinds: Vec<&str> = trace.iter().map(|(kind, _)| kind.as_str()).collect();
+        assert!(kinds.contains(&"fusion/plan"), "{:?}", kinds);
+        assert!(kinds.contains(&"fusion/review"), "{:?}", kinds);
+    }
+
+    struct FailingModel;
+
+    impl Model for FailingModel {
+        fn name(&self) -> &str {
+            "failing"
+        }
+        fn respond(
+            &mut self,
+            _snapshot: &Snapshot,
+            _repair: Option<&str>,
+            _cancel: &crate::cancel::Cancel,
+        ) -> Result<ModelResponse, String> {
+            Err("reviewer failed".to_string())
+        }
+    }
+
+    #[test]
+    fn fused_model_keeps_usage_when_reviewer_fails() {
+        let scenario = |content: &str, usage: u64| {
+            Json::obj(vec![
+                ("model", Json::from("scripted")),
+                (
+                    "steps",
+                    Json::Arr(vec![Json::obj(vec![
+                        ("content", Json::from(content)),
+                        ("usageTokens", Json::from(usage)),
+                    ])]),
+                ),
+            ])
+        };
+        let planner = ScriptedModel::from_json(&scenario("1. 修改文件", 7)).unwrap();
+        let executor = ScriptedModel::from_json(&scenario("已完成", 5)).unwrap();
+        let mut model = FusedModel::new(Box::new(planner), Box::new(executor))
+            .with_reviewer(Box::new(FailingModel));
+        let snapshot = test_snapshot();
+        assert!(model
+            .respond(&snapshot, None, &crate::cancel::Cancel::new())
+            .is_err());
+        let usage = model.take_pending_usage().expect("失败前用量必须保留");
+        let total: u64 = usage.iter().map(|(_, t)| *t).sum();
+        assert_eq!(total, 12, "{:?}", usage);
+        assert!(usage.iter().any(|(role, tokens)| role == "planner" && *tokens == 7));
+        assert!(usage.iter().any(|(role, tokens)| role == "executor" && *tokens == 5));
     }
 
     #[test]

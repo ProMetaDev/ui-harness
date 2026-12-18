@@ -1756,6 +1756,14 @@ impl Agent {
         response
     }
 
+    /// 模型内部编排（fusion）产生的动态计划/审阅/升级事件，写进同一份 Journal。
+    fn flush_model_trace(&mut self) -> Result<(), AgentError> {
+        for (kind, payload) in self.model.take_trace() {
+            self.log_event(&kind, payload)?;
+        }
+        Ok(())
+    }
+
     fn call_model(
         &mut self,
         snapshot: &Snapshot,
@@ -1774,12 +1782,49 @@ impl Agent {
                 &self.active_cancel,
                 &mut |delta| hooks.on_delta(delta),
             ) {
-                Ok(r) => r,
+                Ok(r) => {
+                    self.flush_model_trace()?;
+                    r
+                }
                 Err(e) => {
-                    let _ = self.journal.append(
-                        "model/error",
-                        Json::obj(vec![("error", Json::from(e.as_str()))]),
-                    );
+                    // 失败前已经发生的子调用也要留下计划轨迹和用量，不能只写一个 error。
+                    let _ = self.flush_model_trace();
+                    let mut payload = Json::obj(vec![("error", Json::from(e.as_str()))]);
+                    let pending = self.model.take_pending_usage().unwrap_or_default();
+                    let pending_total: u64 = pending.iter().map(|(_, t)| *t).sum();
+                    let total = total_usage.saturating_add(pending_total);
+                    let mut rows = role_usage.clone();
+                    for (role, tokens) in pending {
+                        if let Some((_, sum)) = rows.iter_mut().find(|(r, _)| r == &role) {
+                            *sum = sum.saturating_add(tokens);
+                        } else {
+                            rows.push((role, tokens));
+                        }
+                    }
+                    if total > 0 {
+                        payload.set("usageTokens", Json::from(total));
+                        payload.set(
+                            "usageByRole",
+                            Json::Arr(
+                                rows.iter()
+                                    .map(|(role, tokens)| {
+                                        Json::obj(vec![
+                                            ("role", Json::from(role.as_str())),
+                                            ("tokens", Json::from(*tokens)),
+                                        ])
+                                    })
+                                    .collect(),
+                            ),
+                        );
+                        // 修复轮次中已经成功的子调用也在这里补账。
+                        self.budget.reconcile_tokens(self.last_model_estimated, total);
+                        let rate = self.budget.limits.usd_per_mtok;
+                        if rate > 0.0 {
+                            let cost = total as f64 * rate / 1_000_000.0;
+                            let _ = self.budget.charge(Dim::Usd, cost);
+                        }
+                    }
+                    let _ = self.journal.append("model/error", payload);
                     return Err(AgentError::Model(e));
                 }
             };
