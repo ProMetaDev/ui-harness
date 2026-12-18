@@ -1756,10 +1756,16 @@ impl Agent {
         response
     }
 
-    /// 模型内部编排（fusion）产生的动态计划/审阅/升级事件，写进同一份 Journal。
-    fn flush_model_trace(&mut self) -> Result<(), AgentError> {
+    /// 模型内部编排（fusion）产生的动态计划/审阅/升级事件，写进同一份 Journal，
+    /// 同时走 Hooks，让 `/app` 在运行中就能看到，而不是刷新后从日志里找。
+    fn flush_model_trace(&mut self, hooks: &mut dyn Hooks) -> Result<(), AgentError> {
         for (kind, payload) in self.model.take_trace() {
+            let for_hook = payload.clone();
             self.log_event(&kind, payload)?;
+            hooks.on_event(&Json::obj(vec![
+                ("kind", Json::from(kind.as_str())),
+                ("payload", for_hook),
+            ]));
         }
         Ok(())
     }
@@ -1783,12 +1789,12 @@ impl Agent {
                 &mut |delta| hooks.on_delta(delta),
             ) {
                 Ok(r) => {
-                    self.flush_model_trace()?;
+                    self.flush_model_trace(hooks)?;
                     r
                 }
                 Err(e) => {
                     // 失败前已经发生的子调用也要留下计划轨迹和用量，不能只写一个 error。
-                    let _ = self.flush_model_trace();
+                    let _ = self.flush_model_trace(hooks);
                     let mut payload = Json::obj(vec![("error", Json::from(e.as_str()))]);
                     let pending = self.model.take_pending_usage().unwrap_or_default();
                     let pending_total: u64 = pending.iter().map(|(_, t)| *t).sum();
