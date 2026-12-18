@@ -123,6 +123,8 @@ struct Hub {
     pending_session: Mutex<Option<String>>,
     /// 工作区（会话文件按它解析）
     workspace: std::path::PathBuf,
+    /// 可选项目根目录；设置后项目选择器只能打开该目录下的项目。
+    project_root: Option<std::path::PathBuf>,
     /// 实验包目录（默认 <workspace>/experiments）
     bundles: std::path::PathBuf,
     /// 访问令牌（空 = 不校验）
@@ -1809,6 +1811,7 @@ pub fn serve(
     session_arg: Option<&str>,
     trusted_proxy: Option<&str>,
     trusted_proxy_secret: Option<&str>,
+    project_root: Option<&str>,
 ) -> Result<(), String> {
     // fail closed：开启受信代理却没有共享密钥时宁可起不来，也不接受源地址当身份。
     check_trusted_proxy_secret(trusted_proxy, trusted_proxy_secret)?;
@@ -1846,6 +1849,17 @@ pub fn serve(
         None => std::path::Path::new(ready.str_at("workspace").unwrap_or(".")).join("experiments"),
     };
     hub0.workspace = std::path::PathBuf::from(ready.str_at("workspace").unwrap_or("."));
+    hub0.project_root = match project_root {
+        Some(raw) if !raw.trim().is_empty() => {
+            let p = std::fs::canonicalize(raw)
+                .map_err(|e| format!("项目根目录不可访问: {} ({})", raw, e))?;
+            if !p.is_dir() {
+                return Err(format!("项目根目录不是目录: {}", p.display()));
+            }
+            Some(p)
+        }
+        _ => None,
+    };
     // RBAC / 用户表都在监听之前加载：文件坏了宁可起不来，也不能带着一份
     // "看起来正常"的权限矩阵对外服务。缺失 = 内置矩阵 / 回退旧用户映射；
     // 损坏 = 拒绝启动。
@@ -2515,6 +2529,7 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                 &raw_path,
                 &hub.token,
                 hub.trusted_proxy.is_some(),
+                hub.project_root.as_deref(),
                 &hub.project_children,
             ) {
                 Ok(url) => json_response(
@@ -4270,6 +4285,7 @@ fn open_project_url(
     raw_path: &str,
     token: &str,
     trusted_proxy: bool,
+    project_root: Option<&std::path::Path>,
     children: &Mutex<Vec<std::process::Child>>,
 ) -> Result<String, String> {
     if trusted_proxy {
@@ -4283,6 +4299,13 @@ fn open_project_url(
         .map_err(|e| format!("项目路径不可访问: {} ({})", raw, e))?;
     if !path.is_dir() {
         return Err(format!("不是目录: {}", path.display()));
+    }
+    if let Some(root) = project_root {
+        let root = std::fs::canonicalize(root)
+            .map_err(|e| format!("项目根目录不可访问: {} ({})", root.display(), e))?;
+        if !path.starts_with(&root) {
+            return Err(format!("项目不在允许的根目录内: {}", root.display()));
+        }
     }
     let port = {
         let listener = TcpListener::bind("127.0.0.1:0")
@@ -4299,7 +4322,7 @@ fn open_project_url(
         let s = arg.to_string_lossy().to_string();
         if matches!(
             s.as_str(),
-            "--workspace" | "--port" | "--session" | "--journal" | "--providers"
+            "--workspace" | "--port" | "--session" | "--journal" | "--providers" | "--project-root"
         ) {
             let _ = args.next();
             continue;
@@ -4309,6 +4332,7 @@ fn open_project_url(
             || s.starts_with("--session=")
             || s.starts_with("--journal=")
             || s.starts_with("--providers=")
+            || s.starts_with("--project-root=")
         {
             continue;
         }
@@ -4329,6 +4353,12 @@ fn open_project_url(
     child_args.push(path.clone().into_os_string());
     child_args.push("--port".into());
     child_args.push(port.to_string().into());
+    if let Some(root) = project_root {
+        let root = std::fs::canonicalize(root)
+            .map_err(|e| format!("项目根目录不可访问: {} ({})", root.display(), e))?;
+        child_args.push("--project-root".into());
+        child_args.push(root.into_os_string());
+    }
     let exe = std::env::current_exe().map_err(|e| format!("找不到 ui 可执行文件: {}", e))?;
     let mut kids = children.lock().unwrap();
     kids.retain_mut(|child| match child.try_wait() {
@@ -9398,7 +9428,7 @@ mod tests {
     #[test]
     fn project_picker_disabled_with_trusted_proxy() {
         let kids = Mutex::new(Vec::new());
-        let err = open_project_url(".", "tok", true, &kids).unwrap_err();
+        let err = open_project_url(".", "tok", true, None, &kids).unwrap_err();
         assert!(err.contains("受信代理"), "{}", err);
     }
 

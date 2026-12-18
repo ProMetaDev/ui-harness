@@ -1304,6 +1304,7 @@ fn help() -> String {
      模式:     --mode quiet | standard | strict\n\
      模型:     --mock 剧本.json   或   UI_MODEL_CMD=\"node adapters/deepseek.mjs\"\n\
      网页端:   --port N  --bundles 目录  --bench-cmd \"命令\"\n\
+               --project-root DIR  限定项目选择器只能打开该目录下的项目\n\
                --trusted-proxy loopback|<ip>  --trusted-proxy-secret <secret>（两者必须同时给）\n\
                RBAC: .ui/rbac.json（roles；缺失用内置矩阵，损坏拒绝启动）\n\
                用户: .ui/users.json（id/role/disabled/display；缺失回退 rbac.json 的 users）\n\
@@ -1930,6 +1931,7 @@ fn cmd_serve(args: &Args) -> Result<i32, String> {
         args.get("session"),
         trusted_proxy.as_deref(),
         trusted_proxy_secret.as_deref(),
+        args.get("project-root"),
     )?;
     Ok(0)
 }
