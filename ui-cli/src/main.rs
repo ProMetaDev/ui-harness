@@ -12,6 +12,7 @@ mod knowledge;
 mod lab;
 mod memory;
 mod providers;
+mod project;
 mod render;
 mod server;
 mod term;
