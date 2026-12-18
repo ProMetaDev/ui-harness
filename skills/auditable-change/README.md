@@ -48,6 +48,7 @@ skills/auditable-change/scripts/verify-bundle.sh \
 - Skill format: `SKILL.md` + scripts (portable to Agent Skills-style runtimes).
 - Runtime: `ui >= 0.4.0`.
 - OS: Linux/macOS shell; Windows via WSL/Git Bash.
+- On macOS the scripts fall back to `shasum -a 256` and avoid GNU-only `find -printf`.
 
 ## Publishing checklist
 

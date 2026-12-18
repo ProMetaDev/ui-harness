@@ -20,16 +20,27 @@ options:
                         (default: .ui/audit/audit-<timestamp>.jsonl)
   --model-label LABEL   label recorded in manifest (no command/secret)
   --allow-no-write      do not pass --require-write
+  --allow-secrets       write a bundle even when `ui secrets` finds credentials
   --                    remaining args passed to `ui run`
 
 exit:
-  0 run+verify passed
-  1 run/verify failed (bundle still written)
+  0 run+verify passed and no secrets found
+  1 run/verify failed or secrets found (bundle still written)
   2 usage/preflight error
 EOF
 }
 
 die() { printf 'audit-change: %s\n' "$*" >&2; exit 2; }
+
+# macOS 没有 sha256sum；优先 GNU coreutils，其次 shasum。
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256_cmd=(sha256sum)
+elif command -v shasum >/dev/null 2>&1; then
+  sha256_cmd=(shasum -a 256)
+else
+  die "sha256sum or shasum required"
+fi
+sha256_file() { "${sha256_cmd[@]}" "$1" | awk '{print $1}'; }
 
 workspace=""
 task_file=""
@@ -38,6 +49,7 @@ out="./audit-bundle"
 journal_rel=""
 model_label="${UI_MODEL_LABEL:-unspecified}"
 allow_no_write=0
+allow_secrets=0
 extra=()
 
 while [ $# -gt 0 ]; do
@@ -49,6 +61,7 @@ while [ $# -gt 0 ]; do
     --journal) journal_rel="${2:-}"; shift 2 ;;
     --model-label) model_label="${2:-}"; shift 2 ;;
     --allow-no-write) allow_no_write=1; shift ;;
+    --allow-secrets) allow_secrets=1; shift ;;
     --help|-h) usage; exit 0 ;;
     --) shift; extra=("$@"); break ;;
     *) die "unknown argument: $1" ;;
@@ -62,7 +75,6 @@ done
 [ -x "$ui" ] || die "ui not executable: $ui (pass --ui)"
 command -v git >/dev/null 2>&1 || die "git required"
 command -v python3 >/dev/null 2>&1 || die "python3 required for manifest"
-command -v sha256sum >/dev/null 2>&1 || die "sha256sum required"
 
 workspace="$(cd "$workspace" && pwd)"
 task_file="$(cd "$(dirname "$task_file")" && pwd)/$(basename "$task_file")"
@@ -99,8 +111,8 @@ if git -C "$workspace" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 
 ui_version="$("$ui" --version 2>/dev/null | head -1 || true)"
-ui_sha="$(sha256sum "$ui" | awk '{print $1}')"
-task_sha="$(sha256sum "$task_file" | awk '{print $1}')"
+ui_sha="$(sha256_file "$ui")"
+task_sha="$(sha256_file "$task_file")"
 created_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 # Capture run output; do not abort before the bundle is written.
@@ -137,6 +149,14 @@ else
   printf 'no journal produced\n' >"$out/replay.txt"
 fi
 
+# 审计包会被转发；先扫 journal 和落盘工具输出，命中默认拦下。
+secrets_rc=0
+set +e
+"$ui" secrets --workspace "$workspace" --journal "$journal_rel" --json \
+  >"$out/secrets.txt" 2>&1
+secrets_rc=$?
+set -e
+
 cp "$task_file" "$out/task.md"
 if [ -f "$journal_abs" ]; then
   cp "$journal_abs" "$out/journal.jsonl"
@@ -164,9 +184,9 @@ fi
 
 python3 - "$out" "$workspace" "$task_sha" "$ui_version" "$ui_sha" \
   "$repo_commit" "$repo_dirty_before" "$run_rc" "$verify_rc" "$outcome" \
-  "$model_label" "$created_at" "$journal_rel" <<'PY'
+  "$model_label" "$created_at" "$journal_rel" "$secrets_rc" "$allow_secrets" <<'PY'
 import json, os, sys
-out, workspace, task_sha, ui_version, ui_sha, commit, dirty, run_rc, verify_rc, outcome, model, created, journal = sys.argv[1:]
+out, workspace, task_sha, ui_version, ui_sha, commit, dirty, run_rc, verify_rc, outcome, model, created, journal, secrets_rc, allow_secrets = sys.argv[1:]
 def files():
     names = []
     for name in sorted(os.listdir(out)):
@@ -181,6 +201,11 @@ manifest = {
     "repo": {"path": workspace, "commit": commit, "dirtyBefore": dirty},
     "task": {"sha256": task_sha, "file": "task.md"},
     "run": {"rc": int(run_rc), "verifyRc": int(verify_rc)},
+    "secrets": {
+        "rc": int(secrets_rc),
+        "found": int(secrets_rc) != 0,
+        "allowed": int(allow_secrets) == 1,
+    },
     "outcome": outcome,
     "modelLabel": model,
     "createdAt": created,
@@ -202,12 +227,16 @@ with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as f:
     f.write("\n")
 PY
 
+secrets_note=""
+[ "$allow_secrets" -eq 1 ] && secrets_note=" (allowed by --allow-secrets)"
+
 cat >"$out/report.md" <<EOF
 # Audit bundle
 
 - outcome: **${outcome}**
 - run rc: ${run_rc}
 - verify rc: ${verify_rc}
+- secrets scan rc: ${secrets_rc}${secrets_note}
 - repo commit: ${repo_commit:-not-a-git-repo}
 - repo dirty before: ${repo_dirty_before}
 - ui: ${ui_version}
@@ -226,6 +255,7 @@ cat >"$out/report.md" <<EOF
 - \`replay.txt\` — ui replay output
 - \`run.stdout\` / \`run.stderr\` — raw CLI output (may contain workspace data)
 - \`answer.txt\` — final model answer
+- \`secrets.txt\` — \`ui secrets\` scan result (rc=1 means credentials found)
 - \`SHA256SUMS\` — checksums
 
 ## What this proves
@@ -238,6 +268,7 @@ is semantically correct; review \`changes.diff\` and the task's own tests.
 
 \`\`\`bash
 sha256sum -c SHA256SUMS
+# macOS: shasum -a 256 -c SHA256SUMS
 \`\`\`
 
 If you have the original workspace and UI:
@@ -249,14 +280,20 @@ EOF
 
 (
   cd "$out"
-  find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%P\n' \
-    | sort \
-    | while IFS= read -r f; do sha256sum "$f"; done >SHA256SUMS
+  for f in ./*; do
+    [ -f "$f" ] || continue
+    f="${f#./}"
+    [ "$f" = "SHA256SUMS" ] && continue
+    "${sha256_cmd[@]}" "$f"
+  done >SHA256SUMS
 )
 
-printf 'audit bundle: %s\noutcome: %s (run rc=%s verify rc=%s)\n' \
-  "$out" "$outcome" "$run_rc" "$verify_rc"
+printf 'audit bundle: %s\noutcome: %s (run rc=%s verify rc=%s secrets rc=%s)\n' \
+  "$out" "$outcome" "$run_rc" "$verify_rc" "$secrets_rc"
 
 if [ "$run_rc" -ne 0 ] || [ "$verify_rc" -ne 0 ]; then
+  exit 1
+fi
+if [ "$secrets_rc" -ne 0 ] && [ "$allow_secrets" -eq 0 ]; then
   exit 1
 fi

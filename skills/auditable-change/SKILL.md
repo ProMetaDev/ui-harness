@@ -79,7 +79,8 @@ hash and outcome.
 ## Safety
 
 - Defaults to `ui run --require-write`; a task that changes nothing is failed.
-- Does not read `secrets/`.
+- Does not read `secrets/`, but runs `ui secrets` over the journal and spilled tool output;
+  a hit makes the script exit 1 unless `--allow-secrets` was passed.
 - Does not merge, push, tag, deploy or install dependencies.
 - A failed run still produces a bundle; `outcome` is `failed`.
 - The bundle is data, not a trusted executable; inspect scripts before running.
@@ -87,7 +88,7 @@ hash and outcome.
 ## Requirements
 
 - `ui >= 0.4.0` (for `--require-write`).
-- `bash`, `git`, `sha256sum`.
+- `bash`, `git`, and `sha256sum` or macOS `shasum`.
 - `python3` only for manifest JSON generation (can be replaced by a small
   JSON writer; see `references/evidence-protocol.md`).
 

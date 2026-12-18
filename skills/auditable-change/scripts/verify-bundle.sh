@@ -24,13 +24,19 @@ done
 [ -n "$bundle" ] || die "missing --bundle"
 [ -d "$bundle" ] || die "bundle not found: $bundle"
 bundle="$(cd "$bundle" && pwd)"
-command -v sha256sum >/dev/null 2>&1 || die "sha256sum required"
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256_check=(sha256sum -c)
+elif command -v shasum >/dev/null 2>&1; then
+  sha256_check=(shasum -a 256 -c)
+else
+  die "sha256sum or shasum required"
+fi
 [ -f "$bundle/SHA256SUMS" ] || die "missing SHA256SUMS"
 [ -f "$bundle/manifest.json" ] || die "missing manifest.json"
 
 (
   cd "$bundle"
-  sha256sum -c SHA256SUMS
+  "${sha256_check[@]}" SHA256SUMS
 )
 
 python3 - "$bundle/manifest.json" <<'PY'
@@ -43,6 +49,9 @@ if m.get("outcome") == "success" and (run.get("rc") != 0 or run.get("verifyRc") 
     raise SystemExit("success manifest has non-zero run/verify")
 if m.get("providerCommandRecorded") is not False:
     raise SystemExit("manifest must not record provider command")
+secrets = m.get("secrets")
+if isinstance(secrets, dict) and secrets.get("found") and not secrets.get("allowed"):
+    raise SystemExit("bundle contains credentials; rerun with --allow-secrets to accept")
 print("manifest: ok (outcome=%s, run=%s, verify=%s)" % (
     m.get("outcome"), run.get("rc"), run.get("verifyRc")))
 PY
