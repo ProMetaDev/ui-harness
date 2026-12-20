@@ -1217,6 +1217,9 @@ impl Agent {
         self.history.push(Message::user(input));
         let mut steps = 0usize;
         let mut tool_calls = 0usize;
+        let mut last_tool_signature: Option<String> = None;
+        let mut last_tool_ok: Option<bool> = None;
+        let mut repeated_tool_calls = 0usize;
         let mut last_text = String::new();
         let mut empty_replies = 0usize;
         let mut memory_logged = false;
@@ -1577,6 +1580,35 @@ impl Agent {
                 if self.active_cancel.is_cancelled() {
                     return self.finish(turn, "cancelled", steps, tool_calls, last_text);
                 }
+                // 连续重复同一个成功调用不会产生新信息，只会把预算烧在
+                // 同一段日志/tool 输出上。第三次起不再执行；失败的调用仍允许
+                // 重试，避免把一次瞬时 shell 失败误判成死循环。
+                let signature = format!("{}\u{1f}{}", call.name, call.args.to_compact());
+                if last_tool_signature.as_deref() == Some(signature.as_str()) {
+                    repeated_tool_calls += 1;
+                } else {
+                    last_tool_signature = Some(signature);
+                    repeated_tool_calls = 0;
+                }
+                if repeated_tool_calls >= 2 && last_tool_ok == Some(true) {
+                    let count = repeated_tool_calls + 1;
+                    let payload = Json::obj(vec![
+                        ("turn", Json::from(turn)),
+                        ("tool", Json::from(call.name.as_str())),
+                        ("count", Json::from(count as u64)),
+                        ("action", Json::from("skipped")),
+                    ]);
+                    self.log_event("tool/loop", payload.clone())?;
+                    hooks.on_event(&Json::obj(vec![
+                        ("kind", Json::from("tool/loop")),
+                        ("payload", payload),
+                    ]));
+                    self.history.push(Message::note(format!(
+                        "同一个工具调用（{} + 相同参数）已连续出现 {} 次。重复相同调用不会产生新信息；请改用不同参数/工具，或直接基于已有结果修改文件。",
+                        call.name, count
+                    )));
+                    continue;
+                }
                 // 写操作前留基线：没有它，review/revert 只能靠用户记得先手动
                 // checkpoint。只做一次；失败要显式留一条 checkpoint/error，
                 // 不能假装自动基线已经存在。
@@ -1618,6 +1650,7 @@ impl Agent {
                     Err(e) => return Err(e),
                 };
                 tool_calls += 1;
+                last_tool_ok = Some(result.ok);
                 if self.require_write && result.ok && self.successful_write_effect(call, &name) {
                     wrote_this_turn = true;
                 }
@@ -2417,6 +2450,56 @@ mod tests {
 
     fn model(v: &Json) -> Box<dyn Model + Send> {
         Box::new(crate::model::ScriptedModel::from_json(v).unwrap())
+    }
+
+    #[test]
+    fn repeated_identical_successful_tool_calls_are_skipped() {
+        let ws = workspace("loop");
+        std::fs::write(ws.join("a.txt"), "hello").unwrap();
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let read = Json::obj(vec![
+            ("name", Json::from("fs_read")),
+            ("args", Json::obj(vec![("path", Json::from("a.txt"))])),
+        ]);
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    Json::obj(vec![
+                        ("content", Json::from("read")),
+                        ("toolCalls", Json::Arr(vec![read.clone()])),
+                    ]),
+                    Json::obj(vec![
+                        ("content", Json::from("read")),
+                        ("toolCalls", Json::Arr(vec![read.clone()])),
+                    ]),
+                    Json::obj(vec![
+                        ("content", Json::from("read")),
+                        ("toolCalls", Json::Arr(vec![read.clone()])),
+                    ]),
+                    Json::obj(vec![
+                        ("content", Json::from("read")),
+                        ("toolCalls", Json::Arr(vec![read])),
+                    ]),
+                    Json::obj(vec![("content", Json::from("done"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        let report = agent.run_turn("read once", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "done");
+        assert_eq!(report.tool_calls, 2, "third/fourth identical calls must be skipped");
+        let (events, corrupt) =
+            Journal::read(&ws.join(".ui").join("journal.jsonl")).unwrap();
+        assert!(corrupt.is_none());
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| event.str_at("kind") == Some("tool/loop"))
+                .count(),
+            2
+        );
     }
 
     #[test]

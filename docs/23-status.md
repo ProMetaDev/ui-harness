@@ -3,17 +3,18 @@
 > 本文档的**硬指标**由 `bash tools/status_doc.sh` 生成（2026-12-20 快照 · 0.5.13），不要手改；
 > 分项完成度与「仍未解决」是人工判断，不由脚本生成。
 > 数字来源：`tools/count_tests.sh`、`tools/debug.sh` 的 `run` 行、`docs/*.md` 计数与 git。
+> **注意**：本机未能重跑 `tools/count_tests.sh`，测试数沿用上一次快照；要刷新当前值请在有 cargo 的环境重跑本脚本。
 
 ## 硬指标
 
 | 指标 | 数值 |
 |---|---|
-| Rust 代码 | **26402 行** core + **18190 行** cli（零第三方依赖） |
+| Rust 代码 | **26485 行** core + **18190 行** cli（零第三方依赖） |
 | 测试 | **513 个**（5638 行测试代码） |
 | 门禁 | **58 项**（`bash tools/debug.sh`） |
 | 工具 | **14 个** + MCP + 插件网关（清单只有一份：`ui-core/src/tools.rs` 的 `registry()`） |
 | 文档 | **86 篇**（另有 `tools/README.md` 索引） |
-| 提交 / 标签 | 410 个 / 35 个标签（最新 `v0.5.13`） |
+| 提交 / 标签 | 413 个 / 35 个标签（最新 `v0.5.13`） |
 | CI | GitHub Actions 三个 job：`linux`（58 项门禁，含文档一致性与隐私两档）+ `windows`（交叉编译）+ `windows-runtime`（Windows 实机进程树验证） |
 
 ## 分项完成度
