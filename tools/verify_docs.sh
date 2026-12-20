@@ -152,7 +152,7 @@ symbol() {
     bad "$file 里找不到「$needle」" "代码里被改名/删掉了"
   fi
 }
-symbol "server.rs" "fn on_tool"
+symbol "hooks.rs" "fn on_tool"
 symbol "server.rs" "/api/tool/"
 # 网页端脱敏的两个出口（2026-11-20 修）：少了任何一个，/snapshot 就会重新带明文
 symbol "server.rs" "ui_core::secrets::redact_json"
