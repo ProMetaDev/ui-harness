@@ -692,3 +692,39 @@
 - instrument rail css v2
 - atelier ledger css preview and configurable model timeout
 
+## v0.5.13 · 2026-12-20
+
+**新功能**
+
+- stream fusion audit events to hooks
+- harden auditable-change for macOS and secrets
+- audit fusion subcalls and failed-call usage
+- add explicit project root for project picker
+- audit chain rail and quieter motion
+
+**修复**
+
+- P2 OIDC userinfo https and docs sync
+- P1 session sync, config baselines, revert intent and fusion reset
+- address review P0 auth, provider launch and prompt decoupling
+
+**文档**
+
+- refresh metrics after review fixes
+
+**发布**
+
+- v0.5.13 review fixes and audit rail
+
+**其他**
+
+- extract audit helpers module
+- extract WebHooks module
+- extract SSE module
+- extract auth helpers module
+- extract HTTP response helpers
+- extract agent model call module
+- extract project picker module
+- harden Windows Chrome e2e startup
+- add intro and focus motion to workbench
+
