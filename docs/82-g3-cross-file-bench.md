@@ -101,5 +101,7 @@ failure_category
 ## 当前状态
 
 - 代码已具备：`tools/bench_repos.py`、真实仓库 schema、journal/diff 归档。
-- 尚未具备：本轮至少 10 个跨文件任务、固定 commit/验收测试、真实 provider 运行记录。
-- 该协议本身不是 1.0 证据；只有完成运行并归档结果后才能关闭 G3 的证据缺口。
+- 已完成：Flask IPv6 单任务 pilot；GPT Astra 6.3 修复并通过隐藏回归测试。详见
+  `bench/results/2026-12-20-g3-pilot.md`。
+- 尚未具备：本轮至少 10 个跨文件任务、单模型/`--fusion` 对照、固定 commit/验收测试汇总。
+- 该协议本身不是 1.0 证据；只有完成 10 任务运行并归档结果后才能关闭 G3 的证据缺口。
