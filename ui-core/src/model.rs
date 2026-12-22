@@ -166,10 +166,13 @@ impl FusedModel {
 
 fn review_passed(text: &str) -> bool {
     let text = text.trim().to_ascii_lowercase();
-    text.starts_with("pass")
-        || text.starts_with("通过")
-        || text.starts_with("ok")
-        || text.starts_with("approve")
+    let first = text
+        .split(|c: char| {
+            c.is_whitespace() || matches!(c, ':' | '：' | ',' | '，' | '.' | '。' | ';' | '；')
+        })
+        .next()
+        .unwrap_or("");
+    matches!(first, "pass" | "ok" | "approve" | "approved" | "通过")
 }
 
 /// Planner 不需要全部工具正文和历史里的工具原文；只保留任务边界、
@@ -753,6 +756,9 @@ fn needs_shell(cmd: &str) -> bool {
                 c
             }
         };
+        // 模型适配器是外部进程，不能把宿主 UI_SERVE_TOKEN / SSH_AUTH_SOCK
+        // 等环境整包交给它；先清敏感变量，再叠加 provider 显式配置。
+        crate::exec::scrub_env(&mut cmd);
         if !self.envs.is_empty() {
             cmd.envs(self.envs.iter().map(|(k, v)| (k.as_str(), v.as_str())));
         }
@@ -1065,6 +1071,15 @@ mod tests {
         let ws = std::env::temp_dir().join(format!("ui-model-snapshot-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&ws);
         crate::prompt::build_snapshot(&ws, &[], &[], None, None, "", &[], "")
+    }
+
+    #[test]
+    fn review_passed_requires_a_word_boundary() {
+        assert!(review_passed("PASS"));
+        assert!(review_passed("PASS: 全部测试通过"));
+        assert!(review_passed("通过：已修改文件"));
+        assert!(!review_passed("通过检查发现文件未修改"));
+        assert!(!review_passed("passed but not really"));
     }
 
     #[test]

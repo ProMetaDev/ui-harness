@@ -2454,7 +2454,7 @@ mod tests {
 
     #[test]
     fn repeated_identical_successful_tool_calls_are_skipped() {
-        let ws = workspace("loop");
+        let ws = workspace("repeat-loop");
         std::fs::write(ws.join("a.txt"), "hello").unwrap();
         let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
         let read = Json::obj(vec![

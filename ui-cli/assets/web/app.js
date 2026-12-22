@@ -1135,7 +1135,7 @@
       case 'user':
         addMessage('user', ev.text); break;
       case 'assistant':
-        addMessage('agent', ev.text, 'DeepSeek'); break;
+        addMessage('agent', ev.text, (state.ready && state.ready.model) || '模型'); break;
       case 'tool':
         addTool(ev.name || 'tool', ev.detail || ''); break;
       case 'approval':

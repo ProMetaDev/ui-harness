@@ -149,14 +149,6 @@ else
   printf 'no journal produced\n' >"$out/replay.txt"
 fi
 
-# 审计包会被转发；先扫 journal 和落盘工具输出，命中默认拦下。
-secrets_rc=0
-set +e
-"$ui" secrets --workspace "$workspace" --journal "$journal_rel" --json \
-  >"$out/secrets.txt" 2>&1
-secrets_rc=$?
-set -e
-
 cp "$task_file" "$out/task.md"
 if [ -f "$journal_abs" ]; then
   cp "$journal_abs" "$out/journal.jsonl"
@@ -175,6 +167,20 @@ if git -C "$workspace" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 else
   : >"$out/changes.diff"
   : >"$out/changed-files.txt"
+fi
+
+# 审计包会被转发：扫描完整输出目录，覆盖 changes.diff、answer、stdout/stderr、
+# task 等 CLI 直接把原文落盘的载荷；命中且未显式放行时，只保留排障文件。
+secrets_rc=0
+set +e
+"$ui" secrets --workspace "$workspace" --journal "$journal_rel" --scan-dir "$out" --json \
+  >"$out/secrets.txt" 2>&1
+secrets_rc=$?
+set -e
+if [ "$secrets_rc" -ne 0 ] && [ "$allow_secrets" -eq 0 ]; then
+  rm -f -- "$out/task.md" "$out/journal.jsonl" "$out/answer.txt" \
+    "$out/changes.diff" "$out/changed-files.txt" "$out/verify.txt" \
+    "$out/replay.txt" "$out/run.stdout" "$out/run.stderr"
 fi
 
 outcome="failed"
@@ -257,6 +263,9 @@ cat >"$out/report.md" <<EOF
 - \`answer.txt\` — final model answer
 - \`secrets.txt\` — \`ui secrets\` scan result (rc=1 means credentials found)
 - \`SHA256SUMS\` — checksums
+
+If \`secrets_rc\` is nonzero and \`--allow-secrets\` was not passed, the raw payload
+files were removed and only manifest/report/secrets remain.
 
 ## What this proves
 

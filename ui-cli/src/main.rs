@@ -597,14 +597,23 @@ fn review_pending(args: &Args, ws: &std::path::Path, jp: &std::path::Path) -> Re
         .filter(|e| {
             matches!(
                 e.str_at("kind"),
-                Some("review/apply") | Some("review/error") | Some("review/reconciled")
+                Some("review/apply")
+                    | Some("review/error")
+                    | Some("review/reconciled")
+                    | Some("review/revert")
+                    | Some("review/revert-error")
             )
         })
         .filter_map(|e| e.u64_at("intentSeq"))
         .collect();
     let pending: Vec<&Json> = events
         .iter()
-        .filter(|e| e.str_at("kind") == Some("review/intent"))
+        .filter(|e| {
+            matches!(
+                e.str_at("kind"),
+                Some("review/intent") | Some("review/revert-intent")
+            )
+        })
         .filter(|e| !resolved.contains(&e.u64_at("seq").unwrap_or(0)))
         .collect();
     let count = pending.len() as u64;
@@ -655,7 +664,11 @@ fn review_pending(args: &Args, ws: &std::path::Path, jp: &std::path::Path) -> Re
     for e in &pending {
         let seq = e.u64_at("seq").unwrap_or(0);
         let checkpoint = e.str_at("checkpoint").unwrap_or("");
-        let pre_label = format!("pre-review-{}", checkpoint);
+        let pre_label = if e.str_at("kind") == Some("review/revert-intent") {
+            format!("pre-revert-{}", checkpoint)
+        } else {
+            format!("pre-review-{}", checkpoint)
+        };
         let pre = ui_core::checkpoint::list(ws)
             .unwrap_or_default()
             .into_iter()
@@ -1202,7 +1215,7 @@ fn command_help(command: &str) -> String {
   --workspace <目录>      工作区（默认当前目录）\n\
   --journal <文件>        指定 journal 路径\n\
   --mock <剧本.json>      用脚本模型跑（离线）\n\
-  --provider <名字>       用 .ui/providers.json 里的 provider\n\
+  --provider <名字>       用 ~/.ui/providers.json 里的 provider\n\
   --provider-cmd <命令>   用外部 OpenAI 兼容适配器\n\
   --fusion                规划/执行双模型（UI_PLANNER_MODEL_CMD + UI_EXECUTOR_MODEL_CMD）\n\
                           可选 UI_REVIEWER_MODEL_CMD 做最终审阅与一次重规划\n\
@@ -1249,7 +1262,7 @@ fn command_help(command: &str) -> String {
 fn help() -> String {
     "ui — 一个只认七条契约的 harness\n\n\
      ui doctor                    报告 harness 对这台机器的真实认知\n\
-     ui setup                     首次使用向导：写 .ui/providers.json\n\
+     ui setup                     首次使用向导：写 ~/.ui/providers.json\n\
      ui run --task \"...\" --mock F 跑一轮（F 是剧本 JSON）\n\
      ui chat --mock F             交互式会话：多轮、同一份日志\n\
      ui serve --port 7788         网页端：浏览器里和模型对话（本地，零依赖）\n\
@@ -1470,7 +1483,7 @@ fn cmd_doctor(args: &Args) -> Result<i32, String> {
     Ok(0)
 }
 
-/// `--provider NAME` / `.ui/providers.json`：把「用哪个模型」变成可切换的配置。
+/// `--provider NAME` / `~/.ui/providers.json`：把「用哪个模型」变成可切换的配置。
 /// 适配器仍然是外部进程，内核只负责选谁、传什么模型名。
 fn provider_model(args: &Args) -> Option<Result<Box<dyn Model + Send>, String>> {
     let ws = workspace(args);
@@ -1717,7 +1730,7 @@ fn build_model(args: &Args) -> Result<Box<dyn Model + Send>, String> {
     if let Ok(cmd) = std::env::var("UI_MODEL_CMD") {
         return Ok(Box::new(ExternalModel::new("external", &cmd)));
     }
-    Err("需要 --mock 剧本、--provider NAME（配 .ui/providers.json），或设置 UI_MODEL_CMD 指向一个模型进程".to_string())
+    Err("需要 --mock 剧本、--provider NAME（配 ~/.ui/providers.json），或设置 UI_MODEL_CMD 指向一个模型进程".to_string())
 }
 
 /// The interactive surface: one session, many turns, the same journal.
@@ -3931,6 +3944,35 @@ fn cmd_export(args: &Args) -> Result<i32, String> {
 /// 就有 `memory::looks_secret` 硬闸（命中直接拒绝写），后者就是 journal 本身。
 ///
 /// 找到东西时退出码 1，方便 CI 把它当一道闸。
+fn collect_scan_files(
+    root: &std::path::Path,
+    dir: &std::path::Path,
+    out: &mut Vec<(String, PathBuf)>,
+) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in rd.flatten() {
+        let path = entry.path();
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
+            collect_scan_files(root, &path, out);
+        } else if meta.is_file() {
+            let label = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push((format!("scan/{}", label), path));
+        }
+    }
+}
+
 fn cmd_secrets(args: &Args) -> Result<i32, String> {
     let ws = workspace(args);
     let jp = resolve_journal(args, &ws);
@@ -3973,6 +4015,16 @@ fn cmd_secrets(args: &Args) -> Result<i32, String> {
     let memory = ws.join(".ui").join("memory.jsonl");
     if memory.is_file() {
         sources.push(("memory".to_string(), memory));
+    }
+    for raw in args.many("scan-dir") {
+        let root = PathBuf::from(&raw);
+        if root.is_file() {
+            sources.push((format!("scan/{}", root.display()), root));
+        } else if root.is_dir() {
+            collect_scan_files(&root, &root, &mut sources);
+        } else {
+            return Err(format!("--scan-dir 路径不存在: {}", raw));
+        }
     }
     if sources.is_empty() {
         // 两个落盘目录都要点名：只报一个，读的人会以为另一个不存在

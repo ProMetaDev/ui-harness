@@ -7,110 +7,10 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ---
 
-> **当前版本 0.5.13：第三轮评审修复与审计栏。**
-> 0.4.0 新增 `ui run --require-write`，并收紧了编辑闭环与评测口径；
-> 0.4.1 修复 `grep(path=<单个文件>)` 命中被静默丢弃的缺陷（见 [docs/61](docs/61-v0.4.1.md)）。
-> 0.4.2 修复 `ui run --help` / `ui verify --help` 被当成真实调用的问题（见 [docs/62](docs/62-v0.4.2.md)）。
-> 0.5.0 将 `/` 切换到用户工作台，旧控制台保留在 `/advanced`（见 [docs/64](docs/64-v0.5.0.md)）。
-> 0.5.1 新增 `ui setup` 首次使用向导，并把 `tools/chat_compat.mjs` 打进发布包（见 [docs/65](docs/65-first-run.md)）。
-> 0.5.2 工具可按轮启用/禁用；`/api/runconfig` 同时支持 `maxSteps` 与 `tools`。
-> 0.5.3 `/app` 可按轮选择 provider；fusion 新增 reviewer、一次重规划和协议失败后的 planner 接管；修复 planner 用量重复计数（见 [docs/68](docs/68-v0.5.3.md)）。
-> 0.5.4 记录页支持事件回放（前进/后退/自动播放），无需进入高级界面。
-> 0.5.5 fusion 增加 planner token 上限 `UI_FUSION_MAX_PLANNER_TOKENS`（见 [docs/70](docs/70-v0.5.5.md)）。
-> 0.5.6 `/app` 参数栏新增“必须写入”开关，按轮启用 `require_write`（见 [docs/71](docs/71-v0.5.6.md)）。
-> 0.5.7 左侧会话列表支持搜索，默认每页 20 条，可加载更多（见 [docs/72](docs/72-v0.5.7.md)）；
-> fusion planner 预算改为调用前检查（见 [docs/73](docs/73-fusion-budget-precheck.md)）。
-> 0.5.8 补充 `/app` 浏览器 e2e，修正发布文档元数据，启动稳定性 soak（见 [docs/74](docs/74-v0.5.8.md)）。
-> 0.5.9 会话列表支持归档：日志移入 `.ui/archive/sessions`，不物理删除（见 [docs/75](docs/75-v0.5.9.md)）。
-> 0.5.10 Agent 写 `run/plan` 与 `run/step`；RunView 优先使用这些事件，`source=events`（见 [docs/76](docs/76-v0.5.10.md)）；
-> 项目按钮可在新标签页启动另一个 workspace 的独立服务（见 [docs/77](docs/77-v0.5.10-project-picker.md)）。
-> 0.5.11 工作区卡片可点击、任务区“＋”真正新建会话、移除静态 `/ main` 误导（见 [docs/78](docs/78-v0.5.11.md)）。
-> 0.5.12 新建会话与归档改用产品内弹窗，移除浏览器原生 prompt/confirm（见 [docs/79](docs/79-v0.5.12.md)）；
-> 一个高级工作台：Atelier Instrument 视觉、恢复 splash/UU/主题/命令面板/tour/预算条、VS Code 式文件树与编辑/查找/minimap、工具后端分类、工作区选择器、任务树和文件保存（见 [docs/80](docs/80-v0.5.12-instrument.md)）。
-> 0.5.13 落实第三轮评审 P0/P1、增加项目范围限制和右侧审计链/动效（见 [docs/81](docs/81-v0.5.13.md)）。
-> 最近公开 tag：`v0.5.13`。
-> 我们**撤回了此前的 `v1.0.x` tag**：一个还没过外部评审、没有真实用户、没有多仓库评测的版本，
-> 用 1.0 是给用户错误信号。1.0 准入条件见 [docs/34](docs/34-versioning.md)。
-
-## 当前状态（2026-12-18）
-
-- **0.5.13**：第三轮评审 P0/P1 修复；项目选择器 token/范围/子进程约束、结构化 provider 启动、
-  内核提示词解耦、会话切换与 runconfig 基线、revert intent、归档检查、OIDC 校验；
-  右侧审计链与动效。见 [docs/81](docs/81-v0.5.13.md)。
-- **0.5.12**：一个高级工作台；恢复旧版 splash/UU/主题/命令面板/tour/预算条，加入
-  Atelier Instrument 视觉、VS Code 式文件树/编辑/查找/minimap、工具后端分类、
-  工作区选择器、任务树和文件保存。见 [docs/80](docs/80-v0.5.12-instrument.md)。
-- **0.5.11**：工作区卡片可点击，任务区“＋”会真正新建会话，顶部导航状态同步，
-  静态 `/ main` 文案已移除。见 [docs/78](docs/78-v0.5.11.md)。
-- **0.5.10**：Agent 每个 turn 写 `run/plan`，每个模型步写 `run/step`；
-  `/api/runview` 优先读取这些事件并返回 `source=events`；项目按钮可在新标签页
-  启动另一个 workspace 的独立服务。
-- **0.5.9**：会话列表支持归档；日志移动到 `.ui/archive/sessions`，
-  不物理删除；当前会话、`default` 和非法名不可归档。
-- **0.5.8**：`/app` 浏览器 e2e 覆盖工具切换、写入验收、会话搜索与记录页；
-  README/状态文档元数据修正；24h soak 在发布后触发。
-- **0.5.7**：左侧会话列表支持名称搜索，默认显示 20 条，剩余可“显示更多”；
-  fusion planner 预算改为调用前检查，避免任务完成后才误报超限。
-- **0.5.6**：`/app` 参数栏“必须写入”按轮设置 `require_write`；
-  `POST /api/runconfig` 支持 `requireWrite`，没有成功写入的修改任务判失败。
-- **0.5.5**：`UI_FUSION_MAX_PLANNER_TOKENS` 限制 fusion planner/接管总
-  token；超出后立即失败，避免失败恢复成本失控。见 [docs/70](docs/70-v0.5.5.md)。
-- **0.5.4**：记录页新增事件回放：上一步/下一步/自动播放，直接使用当前会话
-  事件，不新增存储格式。见 [docs/69](docs/69-v0.5.4.md)。
-- **0.5.3**：`/app` 模型下拉按轮切换 `.ui/providers.json` 中的 provider；
-  fusion 增加可选 reviewer、一次重规划、协议失败后的 planner 接管；
-  修复 planner 用量重复计入 `usageByRole`。见 [docs/68](docs/68-v0.5.3.md)。
-- **0.5.2**：`/app` 左侧工具按钮按轮启用/禁用；`POST /api/runconfig`
-  同时支持 `maxSteps` 和 `tools`；工具从启动基线恢复，插件/MCP 不丢失。
-- **0.5.1**：`ui setup --workspace .` 首次使用向导；`ui serve` 自动使用
-  `.ui/providers.json` 的默认 provider；发布包自带 `tools/chat_compat.mjs`；
-  `ui setup` 的密钥配置文件权限为 0600。见 [docs/65](docs/65-first-run.md)。
-- **0.5.0**：`/` 默认进入用户工作台，旧控制台保留 `/advanced`；
-  Ledger 视觉、逐 hunk 审阅、记录页、RunView、按轮最大步数、实验性 `--fusion`。
-  见 [docs/64](docs/64-v0.5.0.md)。
-- **0.4.2**：`ui run --help` / `ui verify --help` 不再被当成真实调用；
-  新增 `subcommand_help_does_not_execute` 回归；CI + 单测足够，不需要 24h soak。
-  见 [docs/62](docs/62-v0.4.2.md)。
-- **0.4.1 hotfix（release/v0.4.0）**：修复单文件 `grep` 命中被静默丢弃；
-  新增 `grep_single_file_returns_match` 回归；`tools/test.sh` 全绿。
-  **24h soak 已通过**：8489 轮、0 失败、journal 链完整，见
-  [bench/results/2026-12-12-soak-041.md](bench/results/2026-12-12-soak-041.md)。
-  见 [docs/61](docs/61-v0.4.1.md)。
-- **0.4.0（release/v0.4.0）**：`--require-write` 拒绝零写完成；核心 prompt 1–11
-  覆盖签名/标记、回答格式、未定义符号、临时文件、cfg 门控与边界处理；
-  benchmark 支持任务级 `max_steps`/`max_tokens`、额外文件判定与任务级证据归档。
-  10 仓库 × 40 modify 三次单跑为 **38/40、37/40、40/40**；最终单次
-  `taskVerify=40/40`、`changed=40/40`，证据见
-  [bench/results/2026-12-04-40of40.md](bench/results/2026-12-04-40of40.md)。
-  release 分支 CI（linux/windows/windows-runtime）已全绿；24h soak 尚在进行。
-- **可审计 Skill**：`skills/auditable-change` 生成 manifest/journal/diff/verify/replay/SHA256SUMS，
-  `verify-bundle.sh` 校验 checksums + journal 链；见 [docs/60](docs/60-auditable-change-skill.md)。
-- **本地单用户**：可用；审阅、回滚、索引、审计、浏览器 e2e 都有回归。
-- **0.3.0（已打 tag `v0.3.0` → `eea034d`）**：checkpoint GC（保留窗口 + 未引用 blob 清理）、
-  review 事务化（先写 intent 再改文件；`ui review --pending/--reconcile` 对账崩溃遗留）、
-  审计签名/锚定与本地 WORM 风格存储、OIDC/RBAC/可写管理台，以及 metrics/Postgres/容器 runner 等可选 L2 已落地。
-  0.3.0 基线二进制已跑通 **24h soak**（8580 轮，0 失败，见 [docs/48](docs/48-soak.md)）；RC 安全修复收口后已从干净提交 `ff19617` 重新冻结最终 v4 RC（SHA-256 `e5140d82…051607`），累计活跃 24h soak 已通过（8470 轮，0 失败）。真实 Qwen3 的 10 仓库 × 120 任务评测已完成：83 成功 / 37 失败（只读 79/80，修改 4/40），详见 [docs/10](docs/10-bench.md)。
-- **企业单租户**：M1 受信代理/RBAC 已落地最小闭环；M6 角色矩阵/用户映射与审计 API 已接入，`/admin` 提供可写的角色矩阵与用户表单，本地用户表 `.ui/users.json` 是唯一事实；OIDC userinfo 适配层在 `adapters/oidc/`；Postgres/runner/metrics/audit/admin 是可选 L2。
-- **未完成**：OIDC authorization code flow（token 仍由现有 OIDC 客户端获取）、真实付费 provider 长跑、S3 Object Lock；
-  最终 v4 RC 的累计活跃 24h soak 与正式 120 任务评测均已完成，`v0.3.0` tag 已推送到 `eea034d`；
-  4 个 soak 脚本的公共层待抽（见 [tools/README](tools/README.md)）。
-- 门禁：`tools/debug.sh` 共 **58 项**（构建 + 端到端 + 攻击场景 + 跨平台）；通过数以实际输出为准，当前数字快照见 [docs/23](docs/23-status.md)。
-
-企业单租户的长期路线、Phase 0 架构和运维 runbook 在
-[docs/35](docs/35-enterprise-roadmap.md) / [docs/36](docs/36-enterprise-phase0.md) /
-[docs/37](docs/37-enterprise-runbook.md)。这些是**目标设计**，不是已交付的企业能力；
-门禁只验证设计契约齐全，不把文档当成实现。
-
-独立性约束见 [docs/38](docs/38-independence.md)：核心保持 Rust std-only，
-不引入 Cursor/VS Code/云端/npm/CDN 依赖；企业能力只能作为可选 adapter。
-
-变更审阅地基（checkpoint/diff/review/restore）见 [docs/39](docs/39-checkpoint-diff.md)。
-
-零依赖代码索引见 [docs/40](docs/40-code-index.md)；企业 M1 身份边界见
-[docs/41](docs/41-enterprise-m1.md)；Postgres L2 adapter 见 [docs/42](docs/42-postgres-adapter.md)；
-真实浏览器 e2e 见 [docs/43](docs/43-browser-e2e.md)；M3 容器 runner 见
-[docs/44](docs/44-container-runner.md)；可观测性见 [docs/45](docs/45-metrics.md)；
-审计导出见 [docs/46](docs/46-audit-export.md)；非对称签名与锚定链（可选 L2）见 [docs/49](docs/49-audit-sign.md)；本地 WORM 风格审计存储（可选 L2，不是 S3 Object Lock）见 [docs/52](docs/52-worm.md)；管理面见 [docs/47](docs/47-admin.md)；OIDC userinfo 适配层见 [docs/51](docs/51-oidc.md)；长跑与状态检查见 [docs/48](docs/48-soak.md)；真实 provider 长跑（有成本、默认 SKIP）见 [docs/50](docs/50-real-soak.md)；付费 provider 长跑包装器（四道闸、默认 SKIP）见 [docs/53](docs/53-paid-soak.md)；端到端导出→签名→锚定→WORM 管线见 [docs/54](docs/54-audit-worm-pipeline.md)；真实付费 provider 的固定 1 轮 smoke（默认 SKIP、预算 0.01 美元）见 [docs/55](docs/55-paid-smoke.md)。近期工作记录见 [WORKLOG.md](WORKLOG.md)。真实多仓库评测框架与正式 10 仓库 × 120 任务运行状态见 [docs/56](docs/56-real-repos.md)。
+> **当前版本 0.5.14：四轮评审修复。**
+> 这是 prerelease，不是 1.0；1.0 准入条件见 [docs/34](docs/34-versioning.md)。
+> 0.5.14 修复 checkpoint 回退保护绕过、工作区 provider 自动信任、revert 意图闭合、审计包导出载荷扫描和跨会话脱敏路径比较；详见 [docs/84](docs/84-v0.5.14.md)。
+> 最近公开 tag：`v0.5.14`。完整版本履历见 [CHANGELOG.md](CHANGELOG.md)，设计笔记索引见 [docs/README.md](docs/README.md)。
 
 ## 它解决什么问题
 
@@ -127,17 +27,32 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ## 安装
 
-Linux x86_64 发布包：
+### 系统要求
+
+- Windows x86_64 或 Linux x86_64（macOS 暂未提供预编译包）；
+- 默认适配器需要 **Node.js 18+**（先跑 `node -v`）；
+- 需要你自己的 OpenAI 兼容模型 API；不需要把 key 发给维护者。
+
+### Windows x86_64
+
+```powershell
+Expand-Archive .\ui-0.5.14-windows-x86_64.zip .\ui
+cd .\ui\ui-0.5.14-windows-x86_64
+.\ui.exe --version
+.\ui.exe doctor
+```
+
+### Linux x86_64
 
 ```bash
 sha256sum -c SHA256SUMS
-tar -xzf ui-<version>-linux-x86_64.tar.gz
-cd ui-<version>-linux-x86_64
+tar -xzf ui-0.5.14-linux-x86_64.tar.gz
+cd ui-0.5.14-linux-x86_64
 ./ui --version
 ./ui doctor
 ```
 
-从源码：
+从源码构建：
 
 ```bash
 cargo build --release -p ui-cli
@@ -147,13 +62,22 @@ cargo build --release -p ui-cli
 
 ## 首次使用
 
+先让 `ui setup` 把 provider 配置写到**用户主目录**（不是工作区，克隆仓库不会自带可执行 provider）：
+
 ```bash
-cd your-project
-ui setup --workspace .
-ui serve --workspace .
+# Linux：在解压目录执行
+./ui setup
+./ui serve --workspace /path/to/your-project --port 7788
+
+# Windows PowerShell：在解压目录执行
+.\ui.exe setup
+.\ui.exe serve --workspace D:\code\your-project --port 7788
 ```
 
-`ui setup` 会生成 `.ui/providers.json`，之后不需要再记 `UI_MODEL_CMD`。
+- `ui setup` 默认写入 `~/.ui/providers.json`（Windows 为 `%USERPROFILE%\.ui\providers.json`）；
+- 首次 `ui setup` 时 base_url 填到 `/v1` 即可，不要填完整的 `/v1/chat/completions`；
+- 终端打印的 `http://127.0.0.1:7788/?t=...` 需要先打开一次，浏览器才会写入登录 Cookie；
+- 显式 `--providers FILE` 仍可覆盖默认配置；不要在工作区里放可执行的 `providers.json`。
 
 完整说明：[docs/65-first-run.md](docs/65-first-run.md)
 
@@ -177,7 +101,7 @@ bash tools/debug.sh       # 门禁：构建 + 端到端 + 攻击场景 + 跨平�
 
 ```
 $ ui --version
-ui 0.5.0 (commit a58a3a1, built 2026-12-15)
+ui 0.5.14 (commit <当前 commit>, built <构建日期>)
 ```
 
 网页端（四个工作台：对话 / 工作区 / 能力 / 实验室）：
@@ -316,38 +240,16 @@ $ ui replay
 
 ## 界面
 
-终端（`ui tui`）与网页（`ui serve`）共用同一套状态：同一个内核、同一份日志、同一套策略。
+默认入口 `/` 是用户工作台，`/app` 是三栏工作台；`/advanced` 保留给诊断与实验室。
 
-网页的聊天流有**离线**校验：`tools/check_chat_stream.mjs` 用假 DOM + 假 EventSource
-跑一遍 `chat.html` 的脚本，断言气泡合并、turn 状态、草稿保留与转义（不需要浏览器/网络）。
+- 中间：消息、任务树、运行步骤和工具/审批卡片；
+- 右侧：真实 HASH CHAIN 审计链、当前步骤与审阅状态；
+- 左侧：会话列表、工作区选择、文件树与编辑/查找；
+- 顶部：模型 provider、模式、预算、主题、命令面板和 tour；
+- 修改后通过「审阅修改」查看 diff，按 hunk 接受或单文件回退；
+- 管理面在 `/admin`。
 
-![网页端 · 对话与 step trace](docs/images/chat.png)
-
-网页端不是“聊天页加几个侧栏”，而是四个工作台：
-
-| 对话 / step trace | 工作区 |
-|---|---|
-| 日志、决策、审批、`+41ms` 耗时、遥测状态栏 | 文件树 + 只读预览 + 行号 + 复制/换行 |
-| ![对话](docs/images/chat.png) | ![工作区](docs/images/workspace.png) |
-
-| 能力矩阵 | 实验室 |
-|---|---|
-| 文件 / 执行 / 外部 / 状态 / 元五组，effect + 审批门 + 搜索 | 实验包、报告、空/错/加载三态 |
-| ![能力](docs/images/capabilities.png) | ![实验室](docs/images/lab.png) |
-
-首开有 3 步教练，工作区 / 能力 / 实验室各有一次性上下文提示；`?` 或 `⋯ → 重新看引导` 可重开。
-另有可写的 [`/admin`](docs/47-admin.md) 管理面（角色矩阵 + 用户表单），以及顶部「变更」审阅面板（diff/hunk/回退）。
-
-![首开引导](docs/images/onboarding.png)
-
-设计约束（配色、树结构、动效、背景板）在 [docs/03-frontend.md](docs/03-frontend.md)；
-文档安全编辑 skill 在 [demo/skills/doc-safe-edit/SKILL.md](demo/skills/doc-safe-edit/SKILL.md)，
-Word 专用方案与脚本在 [demo/skills/docx-safe-edit/SKILL.md](demo/skills/docx-safe-edit/SKILL.md)，
-技术调研在 [docs/56-doc-safe-edit-skill.md](docs/56-doc-safe-edit-skill.md) / [docs/57-docx-safe-edit.md](docs/57-docx-safe-edit.md)；
-实验室血缘 DAG 的独立原型在 [design/lab-lineage.html](design/lab-lineage.html)，目前是静态样例，未接生产数据：
-
-![实验室血缘原型](docs/images/lineage.png)
-
+界面设计约束见 [docs/03-frontend.md](docs/03-frontend.md)，当前截图和版本说明见 [docs/80](docs/80-v0.5.12-instrument.md) 与 [docs/84](docs/84-v0.5.14.md)。
 ## 主要命令
 
 | 命令 | 作用 |
@@ -384,7 +286,7 @@ Word 专用方案与脚本在 [demo/skills/docx-safe-edit/SKILL.md](demo/skills/
 - **隐私两档管的是日志，不是上下文。** 落账前默认脱敏（`--no-redact` 可关，会留
   `privacy/redact-off` 记录）；`--private PATH` 让命中来源的输出整段不进上下文、不进日志，
   原文落在模型**读不到**的 `.ui/tool-private/`。落盘原文按保留期自动清（`ui spill`）。
-  但脱敏是模式匹配、不是 DLP，而且**网页端看到的是原文**——见 [SECURITY.md](SECURITY.md)。
+  但脱敏是模式匹配、不是 DLP，而且**网页端与 Journal 走同一道脱敏门，不发布模型原文**——见 [SECURITY.md](SECURITY.md)。
 - `effect/observed` 只看工作区内、只看元数据；大仓库可 `UI_OBSERVE=0` 关掉。
 
 `ui doctor` 会把上面这段打在输出里，不让它藏在文档里。完整清单见 [SECURITY.md](SECURITY.md)。
@@ -415,7 +317,7 @@ bash tools/soak_status.sh /tmp/ui-soak-long-state.json
 
 ## 状态与许可
 
-- **0.3.0**（tag `v0.3.0` → `eea034d`，2026-12-01；CHANGELOG 已按 tag 生成该版本段）· 测试与门禁由 `bash tools/test.sh` / `bash tools/debug.sh` 实跑给出 · CI 在 Linux 与 Windows 交叉编译上每推必跑。
+- **0.5.14**（prerelease；当前主线）· 测试与门禁由 `bash tools/test.sh` / `bash tools/debug.sh` 实跑给出 · CI 在 Linux 与 Windows 交叉编译、Windows 运行时上每推必跑。
 - 原型：能运行、有发布包（`bash tools/release.sh` 产出 tar.gz + sha256 并自解压校验）。
   Linux 有读侧最小根（隐私路径遮罩）与 Landlock（写入限制在工作区与 /tmp），Windows 有 Job Object（进程树/内存/进程数上限），
   但 **Windows 没有文件读写隔离**；整体尚未经过第三方评审。

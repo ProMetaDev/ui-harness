@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::json::Json;
 use crate::sha256;
@@ -751,7 +751,39 @@ pub fn diff(ws: &Path, id: Option<&str>) -> Result<DiffReport, String> {
     })
 }
 
+/// 只接受工作区内的普通相对路径：拒绝 `.`、`..`、盘符根、反斜杠和任意
+/// 层级的 `.git/.ui/target/node_modules`。`revert_file` 与 `restore` 共用。
+fn validate_restore_rel(rel: &str) -> Result<PathBuf, String> {
+    if rel.is_empty() || rel.contains('\\') {
+        return Err(format!("拒绝回退受保护路径: {}", rel));
+    }
+    let path = Path::new(rel);
+    if path.is_absolute() {
+        return Err(format!("拒绝回退受保护路径: {}", rel));
+    }
+    let mut clean = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Normal(part) => {
+                let part = part.to_string_lossy();
+                if EXCLUDED.iter().any(|excluded| *excluded == part.as_ref()) {
+                    return Err(format!("拒绝回退受保护路径: {}", rel));
+                }
+                clean.push(part.as_ref());
+            }
+            _ => return Err(format!("拒绝回退受保护路径: {}", rel)),
+        }
+    }
+    if clean.as_os_str().is_empty() {
+        return Err(format!("拒绝回退受保护路径: {}", rel));
+    }
+    Ok(clean)
+}
+
 fn ensure_restore_target(ws: &Path, target: &Path) -> Result<(), String> {
+    if crate::protected::is_sensitive_or_private(ws, target) {
+        return Err(format!("restore 拒绝受保护路径: {}", target.display()));
+    }
     let ws_real = fs::canonicalize(ws).unwrap_or_else(|_| ws.to_path_buf());
     let mut probe = target.parent();
     while let Some(parent) = probe {
@@ -939,22 +971,14 @@ pub fn review(ws: &Path, id: &str, accepted: &[String]) -> Result<Json, String> 
 
 /// 只回退一个文件：manifest 里有就写回旧内容，没有（checkpoint 后新增）就删除。
 pub fn revert_file(ws: &Path, id: &str, rel: &str) -> Result<Json, String> {
-    let rel_path = Path::new(rel);
-    let reserved = rel
-        .split('/')
-        .next()
-        .map(|s| matches!(s, ".ui" | ".git" | "target" | "node_modules"))
-        .unwrap_or(false);
-    if rel_path.is_absolute() || rel.split('/').any(|s| s == "..") || reserved {
-        return Err(format!("拒绝回退受保护路径: {}", rel));
-    }
+    let rel_path = validate_restore_rel(rel)?;
     let manifest = load_manifest(ws, id)?;
     let entry = manifest
         .get("entries")
         .and_then(|v| v.as_arr())
         .and_then(|a| a.iter().find(|e| e.str_at("path") == Some(rel)))
         .cloned();
-    let target = ws.join(rel_path);
+    let target = ws.join(&rel_path);
     ensure_restore_target(ws, &target)?;
     if entry.is_none() && !target.exists() {
         return Err(format!("{} 不在 checkpoint，也不在当前工作区", rel));
@@ -1211,6 +1235,37 @@ mod tests {
         assert_eq!(out.str_at("action"), Some("removed"));
         assert!(!ws.join("added.txt").exists());
         assert!(revert_file(&ws, &id, ".ui/journal.jsonl").is_err());
+        let _ = fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn revert_file_refuses_sensitive_and_reserved_paths() {
+        let ws = scratch("revert-protected");
+        fs::write(ws.join("a.txt"), "old\n").unwrap();
+        fs::write(ws.join(".env"), "SECRET=1\n").unwrap();
+        fs::create_dir_all(ws.join("secrets")).unwrap();
+        fs::write(ws.join("secrets").join("prod.key"), "private\n").unwrap();
+        fs::create_dir_all(ws.join(".ui")).unwrap();
+        fs::write(ws.join(".ui").join("rbac.json"), "{}\n").unwrap();
+        let cp = create(&ws, "before").unwrap();
+        let id = cp.str_at("id").unwrap().to_string();
+        for rel in [
+            ".env",
+            "secrets/prod.key",
+            ".ui/rbac.json",
+            "./.ui/rbac.json",
+            ".ui\\rbac.json",
+            "sub/.ui/rbac.json",
+        ] {
+            assert!(
+                revert_file(&ws, &id, rel).is_err(),
+                "revert_file must reject protected path: {}",
+                rel
+            );
+        }
+        assert!(ws.join(".env").exists());
+        assert!(ws.join("secrets").join("prod.key").exists());
+        assert!(ws.join(".ui").join("rbac.json").exists());
         let _ = fs::remove_dir_all(&ws);
     }
 

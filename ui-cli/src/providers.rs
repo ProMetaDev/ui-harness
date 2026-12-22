@@ -106,7 +106,13 @@ pub fn model_for(
     )))
 }
 
-/// 默认去哪里找配置：`<workspace>/.ui/providers.json`
-pub fn default_path(workspace: &Path) -> PathBuf {
-    workspace.join(".ui").join("providers.json")
+/// 默认配置在用户主目录，而不是工作区：克隆仓库不能自带可执行 provider。
+/// 显式 `--providers FILE` 仍可覆盖；`ui setup` 也写这里。
+pub fn default_path(_workspace: &Path) -> PathBuf {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".ui")
+        .join("providers.json")
 }

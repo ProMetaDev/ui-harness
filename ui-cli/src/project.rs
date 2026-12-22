@@ -48,7 +48,7 @@ pub fn open_project_url(
         let s = arg.to_string_lossy().to_string();
         if matches!(
             s.as_str(),
-            "--workspace" | "--port" | "--session" | "--journal" | "--providers" | "--project-root"
+            "--workspace" | "--port" | "--session" | "--journal" | "--project-root" | "--token"
         ) {
             let _ = args.next();
             continue;
@@ -57,9 +57,59 @@ pub fn open_project_url(
             || s.starts_with("--port=")
             || s.starts_with("--session=")
             || s.starts_with("--journal=")
-            || s.starts_with("--providers=")
             || s.starts_with("--project-root=")
+            || s.starts_with("--token=")
         {
+            continue;
+        }
+        // 显式 --providers 才能跨目录沿用；默认配置从用户主目录读取。
+        if s == "--providers" {
+            if let Some(value) = args.next() {
+                let mut file = std::path::PathBuf::from(&value);
+                if file.is_relative() {
+                    file = cwd.join(file);
+                }
+                child_args.push("--providers".into());
+                child_args.push(file.into_os_string());
+            }
+            continue;
+        }
+        if let Some(value) = s.strip_prefix("--providers=") {
+            let mut file = std::path::PathBuf::from(value);
+            if file.is_relative() {
+                file = cwd.join(file);
+            }
+            child_args.push("--providers".into());
+            child_args.push(file.into_os_string());
+            continue;
+        }
+        let path_options = ["--private", "--policy", "--plugins", "--mcp"];
+        let mut handled_path = false;
+        for option in path_options {
+            if s == option {
+                if let Some(value) = args.next() {
+                    let mut path = std::path::PathBuf::from(&value);
+                    if path.is_relative() {
+                        path = cwd.join(path);
+                    }
+                    child_args.push(option.into());
+                    child_args.push(path.into_os_string());
+                }
+                handled_path = true;
+                break;
+            }
+            if let Some(value) = s.strip_prefix(&format!("{}=", option)) {
+                let mut path = std::path::PathBuf::from(value);
+                if path.is_relative() {
+                    path = cwd.join(path);
+                }
+                child_args.push(option.into());
+                child_args.push(path.into_os_string());
+                handled_path = true;
+                break;
+            }
+        }
+        if handled_path {
             continue;
         }
         if s == "--mock" {
@@ -79,6 +129,11 @@ pub fn open_project_url(
     child_args.push(path.clone().into_os_string());
     child_args.push("--port".into());
     child_args.push(port.to_string().into());
+    if token.is_empty() {
+        // 保持父服务 `--token off` 的本地无鉴权语义；环境变量只能传非空 token。
+        child_args.push("--token".into());
+        child_args.push("off".into());
+    }
     if let Some(root) = project_root {
         let root = std::fs::canonicalize(root)
             .map_err(|e| format!("项目根目录不可访问: {} ({})", root.display(), e))?;

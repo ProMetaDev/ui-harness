@@ -2633,6 +2633,7 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                 .append(true)
                 .open(&path);
             *hub.pending_session.lock().unwrap() = Some(name);
+            let _ = task_tx.send(Hub::wake_signal());
             json_response(&mut stream, "{\"ok\":true}")
         }
         ("POST", "/api/session/archive") => {
@@ -3306,6 +3307,7 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                         path,
                         &action,
                         actor.as_ref().map(|a| a.id.as_str()).unwrap_or("web"),
+                        intent_seq,
                     ) {
                         Ok(seq) => {
                             out.set("journalSeq", Json::from(seq));
@@ -3336,12 +3338,20 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                         ),
                     }
                 }
-                Err(e) => json_response_status(
-                    &mut stream,
-                    "400 Bad Request",
-                    &Json::obj(vec![("ok", Json::Bool(false)), ("error", Json::from(e))])
-                        .to_compact(),
-                ),
+                Err(e) => {
+                    let audit_seq =
+                        audit_revert_error(&hub, checkpoint, path, &e, revert_actor, intent_seq)
+                            .ok();
+                    let mut out = Json::obj(vec![
+                        ("ok", Json::Bool(false)),
+                        ("error", Json::from(e)),
+                        ("intentSeq", Json::from(intent_seq)),
+                    ]);
+                    if let Some(seq) = audit_seq {
+                        out.set("errorJournalSeq", Json::from(seq));
+                    }
+                    json_response_status(&mut stream, "400 Bad Request", &out.to_compact())
+                }
             }
         }
         ("POST", "/api/review") => {
@@ -4054,7 +4064,8 @@ fn switch_agent_to_task_session_with(
     // 绝不能把旧 Hub 流绑到一个无关 Journal 位置上。
     let current_path = hub_lock(&hub.redaction_path).clone();
     let current_identity = current_path.as_ref().and_then(|current| {
-        (agent.journal_path() == current.as_path()).then(|| agent.journal.stream_identity())
+        (journal_state_key(agent.journal_path()) == current.as_path())
+            .then(|| agent.journal.stream_identity())
     });
     let mut prepared: Option<(ui_core::secrets::StreamRedactor, std::path::PathBuf)> = None;
 
@@ -5854,6 +5865,33 @@ mod tests {
         assert!(events
             .iter()
             .any(|e| e.str_at("kind") == Some("review/revert")));
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn failed_web_revert_closes_intent_with_error_event() {
+        let ws = temp_workspace("api-revert-fail");
+        let cp = ui_core::checkpoint::create(&ws, "before").unwrap();
+        let id = cp.str_at("id").unwrap().to_string();
+        let hub = hub_for(&ws);
+        let body = format!(
+            "{{\"checkpoint\":\"{}\",\"path\":\".env\",\"confirm\":true}}",
+            id
+        );
+        let (head, out) = http_post(hub, "/api/revert", &body);
+        assert!(head.contains("400 Bad Request"), "{} {}", head, out);
+        let (events, corrupt) =
+            ui_core::Journal::read(ws.join(".ui").join("journal.jsonl")).unwrap();
+        assert!(corrupt.is_none());
+        let intent = events
+            .iter()
+            .find(|e| e.str_at("kind") == Some("review/revert-intent"))
+            .expect("intent event");
+        let intent_seq = intent.u64_at("seq").unwrap_or(0);
+        assert!(events.iter().any(|e| {
+            e.str_at("kind") == Some("review/revert-error")
+                && e.u64_at("intentSeq") == Some(intent_seq)
+        }));
         let _ = std::fs::remove_dir_all(&ws);
     }
 

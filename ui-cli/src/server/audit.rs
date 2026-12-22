@@ -175,6 +175,7 @@ pub(super) fn audit_revert(
     path: &str,
     action: &str,
     actor: &str,
+    intent_seq: u64,
 ) -> Result<u64, String> {
     let session = {
         let s = hub_lock(&hub.session).clone();
@@ -195,6 +196,38 @@ pub(super) fn audit_revert(
                 ("checkpoint", Json::from(checkpoint)),
                 ("path", Json::from(path)),
                 ("action", Json::from(action)),
+                ("intentSeq", Json::from(intent_seq)),
+            ]),
+        )
+        .map_err(|e| format!("写审计日志失败: {}", e))?;
+    Ok(event.u64_at("seq").unwrap_or(0))
+}
+
+/// revert 失败也要闭合 intent；否则 `ui review --pending` 永远看到孤儿。
+pub(super) fn audit_revert_error(
+    hub: &Hub,
+    checkpoint: &str,
+    path: &str,
+    error: &str,
+    actor: &str,
+    intent_seq: u64,
+) -> Result<u64, String> {
+    let session = {
+        let s = hub_lock(&hub.session).clone();
+        if s.is_empty() { "default".to_string() } else { s }
+    };
+    let journal_path = session_file(&hub.workspace, &session);
+    let mut journal =
+        ui_core::Journal::open(&journal_path).map_err(|e| format!("写审计日志失败: {}", e))?;
+    let event = journal
+        .append(
+            "review/revert-error",
+            Json::obj(vec![
+                ("actor", Json::from(actor)),
+                ("checkpoint", Json::from(checkpoint)),
+                ("path", Json::from(path)),
+                ("error", Json::from(error)),
+                ("intentSeq", Json::from(intent_seq)),
             ]),
         )
         .map_err(|e| format!("写审计日志失败: {}", e))?;
