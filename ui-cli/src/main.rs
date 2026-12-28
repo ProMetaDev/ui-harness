@@ -1614,11 +1614,11 @@ fn cmd_setup(args: &Args) -> Result<i32, String> {
         .ok()
         .and_then(|p| p.parent().map(|d| d.join("tools").join("chat_compat.mjs")))
         .filter(|p| p.is_file())
-        .map(|p| p.to_string_lossy().to_string())
+        .map(|p| providers::plain_path(&p).to_string_lossy().to_string())
         .unwrap_or_else(|| "tools/chat_compat.mjs".to_string());
     let adapter = ask("适配器脚本（Node）", &default_adapter)?;
     let adapter_abs = std::fs::canonicalize(&adapter)
-        .map(|p| p.to_string_lossy().to_string())
+        .map(|p| providers::plain_path(&p).to_string_lossy().to_string())
         .unwrap_or(adapter.clone());
     let provider = Json::obj(vec![
         (

@@ -1407,6 +1407,20 @@ fn replay_journal_into_hub_impl(
 
 /// 当前任务的只读展示投影。优先读取 Agent 写入的显式 run/step 事件
 /// （source=events）；旧日志没有这些事件时退回从工具事件推导。
+/// 审阅基线应是任务开始前的 checkpoint，而不是 review/revert 生成的
+/// `pre-review-*` / `pre-revert-*` 备份；否则回退后会把备份当基线，显示反向 diff。
+fn review_checkpoint(ws: &std::path::Path) -> Option<Json> {
+    ui_core::checkpoint::list(ws)
+        .ok()?
+        .into_iter()
+        .find(|c| {
+            let label = c.str_at("label").unwrap_or("");
+            !label.starts_with("pre-review-")
+                && !label.starts_with("pre-revert-")
+                && !label.starts_with("pre-restore-")
+        })
+}
+
 fn run_view(hub: &Hub) -> Json {
     use std::sync::atomic::Ordering;
     let busy = hub.busy.load(Ordering::SeqCst);
@@ -1516,9 +1530,7 @@ fn run_view(hub: &Hub) -> Json {
             ])
         })
         .collect::<Vec<_>>();
-    let checkpoint = ui_core::checkpoint::list(&hub.workspace)
-        .ok()
-        .and_then(|rows| rows.first().cloned());
+    let checkpoint = review_checkpoint(&hub.workspace);
     let max_steps = *hub.run_max_steps.lock().unwrap();
     Json::obj(vec![
         (
@@ -3507,9 +3519,7 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
             // 哪一张审批卡还等着人点。
             let (active, queued) = hub.task_view();
             let pending = hub.approval_view();
-            let latest_checkpoint = ui_core::checkpoint::list(&hub.workspace)
-                .ok()
-                .and_then(|rows| rows.first().cloned());
+            let latest_checkpoint = review_checkpoint(&hub.workspace);
             let state = vec![
                 ("busy", Json::Bool(hub.busy.load(Ordering::SeqCst))),
                 ("seq", Json::from(hub.seq.load(Ordering::SeqCst))),
@@ -5842,6 +5852,24 @@ mod tests {
                 body
             ),
         )
+    }
+
+    #[test]
+    fn review_checkpoint_ignores_operational_backups() {
+        let ws = temp_workspace("review-baseline");
+        std::fs::write(ws.join("a.txt"), "old\n").unwrap();
+        let base = ui_core::checkpoint::create(&ws, "auto-before-turn-1").unwrap();
+        std::fs::write(ws.join("a.txt"), "new\n").unwrap();
+        ui_core::checkpoint::create(&ws, "pre-review-auto-before-turn-1").unwrap();
+        ui_core::checkpoint::create(&ws, "pre-revert-auto-before-turn-1").unwrap();
+        ui_core::checkpoint::create(&ws, "pre-restore-auto-before-turn-1").unwrap();
+        let picked = review_checkpoint(&ws).expect("task baseline");
+        assert_eq!(
+            picked.str_at("id"),
+            base.str_at("id"),
+            "pre-review/pre-revert/pre-restore 不能冒充审阅基线"
+        );
+        let _ = std::fs::remove_dir_all(&ws);
     }
 
     #[test]

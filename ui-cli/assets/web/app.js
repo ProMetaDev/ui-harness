@@ -18,6 +18,26 @@
   let tourIndex = 0;
   let paletteIndex = 0;
   let paletteActions = [];
+  let treeRefreshTimer = null;
+
+  function tourSeen() {
+    try { if (localStorage.getItem('ui-tour-seen')) return true; } catch (_) {}
+    return document.cookie.split('; ').some((c) => c === 'ui-tour-seen=1');
+  }
+  function markTourSeen() {
+    try { localStorage.setItem('ui-tour-seen', '1'); } catch (_) {}
+    try { document.cookie = 'ui-tour-seen=1; Path=/; Max-Age=31536000; SameSite=Lax'; } catch (_) {}
+  }
+  function rememberTask(text) {
+    try { localStorage.setItem('ui-last-task', text || ''); } catch (_) {}
+  }
+  function forgetTask() {
+    try { localStorage.removeItem('ui-last-task'); } catch (_) {}
+  }
+  try {
+    // 页面刷新后不能把上一次失败的任务丢掉；重试按钮仍需要它。
+    state.lastTask = localStorage.getItem('ui-last-task') || '';
+  } catch (_) {}
 
   function toast(text) {
     const t = $('#toast'); t.textContent = text; t.classList.add('show');
@@ -98,7 +118,7 @@
     s.classList.add('gone');
     setTimeout(() => { s.hidden = true; }, 300);
     try {
-      if (!navigator.webdriver && !localStorage.getItem('ui-tour-seen') && !new URLSearchParams(location.search).has('shot')) {
+      if (!navigator.webdriver && !tourSeen() && !new URLSearchParams(location.search).has('shot')) {
         setTimeout(() => startTour(false), 500);
       }
     } catch (_) {}
@@ -161,7 +181,7 @@
     card.hidden = false;
   }
   function startTour(force) {
-    try { if (!force && localStorage.getItem('ui-tour-seen')) return; } catch (_) {}
+    if (!force && tourSeen()) return;
     tourIndex = 0;
     renderTour();
   }
@@ -169,7 +189,7 @@
     const card = $('#tourCard'), hole = $('#tourHole');
     if (card) card.hidden = true;
     if (hole) hole.hidden = true;
-    try { localStorage.setItem('ui-tour-seen', '1'); } catch (_) {}
+    markTourSeen();
   }
   function paletteActionsList() {
     return [
@@ -695,8 +715,8 @@
   async function switchSession(name) {
     try {
       await json('/api/session', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({name})});
-      state.seq = 0; state.messageCount = 0; state.messagesClear = true; $('#messages').textContent = '';
       state.sessions.forEach((s) => { s.current = s.name === name; });
+      resetSessionUi();
       renderTasks();
       showWelcome();
       if (es) es.close();
@@ -800,6 +820,14 @@
       txt.textContent = busy ? '正在执行' : '空闲';
     }
   }
+  function markCancelled() {
+    state.failed = false; state.lastError = ''; state.busy = false;
+    hideFailure();
+    const dot = $('#runDot'), txt = $('#runText');
+    if (dot) dot.className = 'dot cancelled';
+    if (txt) txt.textContent = '已取消';
+    setUuMood('idle');
+  }
   function showFailure(message) {
     state.failed = true;
     updateChain();
@@ -811,11 +839,36 @@
     const banner = $('#failureBanner'), text = $('#failureText');
     if (banner) banner.hidden = false;
     if (text) text.textContent = state.lastError;
+    const retry = $('#retryBtn'); if (retry) retry.hidden = !state.lastTask;
     const stop = $('#stopBtn'); if (stop) stop.disabled = true;
   }
   function hideFailure() {
     state.failed = false; state.lastError = '';
     const banner = $('#failureBanner'); if (banner) banner.hidden = true;
+  }
+  function resetSessionUi() {
+    const messages = $('#messages'); if (messages) messages.textContent = '';
+    state.seq = 0; state.messageCount = 0; state.eventLog = [];
+    state.runview = null; state.checkpoint = ''; state.changes = null;
+    state.failed = false; state.lastError = ''; state.tokens = 0;
+    state.busy = false; state.lastTask = '';
+    forgetTask();
+    hideFailure();
+    setBusy(false);
+    updateBudget();
+    taskTreeCollapsed.clear();
+    const metrics = ['#mFiles', '#mAdd', '#mDel', '#mEvents'];
+    metrics.forEach((sel) => { const el = $(sel); if (el) el.textContent = '0'; });
+    const review = $('#reviewBtn'); if (review) review.disabled = true;
+    renderTaskTree();
+    updateChain();
+  }
+  function refreshTreeSoon() {
+    if (treeRefreshTimer) return;
+    treeRefreshTimer = setTimeout(() => {
+      treeRefreshTimer = null;
+      loadTree('');
+    }, 120);
   }
   function countPatch(patch) {
     let add = 0, del = 0;
@@ -833,8 +886,9 @@
       updateChain();
       $('#stopBtn').disabled = !st.busy;
       const cks = Array.isArray(cps) ? cps : [];
-      state.checkpoint = st.checkpoint || (cks[0] && cks[0].id) || '';
+      state.checkpoint = st.checkpoint || '';
       $('#reviewBtn').disabled = !state.checkpoint;
+      if (!st.busy && rv && rv.status === 'cancelled') markCancelled();
       const auditSub = $('#auditSub');
       if (auditSub) auditSub.textContent = st.busy ? '任务执行中' : state.checkpoint ? '本次修改已记录' : '等待任务开始';
       if (!st.busy && state.checkpoint && !(rv && rv.steps)) updateFlow({type:'turn'});
@@ -847,9 +901,17 @@
         (diff.changes || []).forEach((c) => {
           const n = countPatch(c.patch); add += n[0]; del += n[1];
         });
-        $('#mFiles').textContent = (diff.changes || []).length;
+        const changed = (diff.changes || []).length;
+        $('#mFiles').textContent = changed;
         $('#mAdd').textContent = '+' + add;
         $('#mDel').textContent = '−' + del;
+        $('#reviewBtn').disabled = changed === 0;
+      } else {
+        state.changes = null;
+        $('#mFiles').textContent = '0';
+        $('#mAdd').textContent = '+0';
+        $('#mDel').textContent = '−0';
+        $('#reviewBtn').disabled = true;
       }
     } catch (e) {}
   }
@@ -887,7 +949,9 @@
           await json('/api/revert', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({checkpoint: state.checkpoint, path: c.path, confirm: true})});
           toast('已回退 ' + c.path);
           await refreshRun();
-          if (state.changes) openReview();
+          await loadTree('');
+          if (state.changes && (state.changes.changes || []).length) openReview();
+          else closeModal();
         } catch (e) { toast('回退失败：' + e.message); }
       });
       head.appendChild(rewind);
@@ -942,13 +1006,13 @@
     if (acceptBtn) acceptBtn.onclick = async () => {
       try {
         await json('/api/review', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({checkpoint: state.checkpoint, accepted: selected(), confirm: true})});
-        closeModal(); toast('已应用所选修改'); refreshRun();
+        closeModal(); toast('已应用所选修改'); await refreshRun(); await loadTree('');
       } catch (e) { toast('应用失败：' + e.message); }
     };
     if (rejectBtn) rejectBtn.onclick = async () => {
       try {
         await json('/api/review', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({checkpoint: state.checkpoint, accepted: [], confirm: true})});
-        closeModal(); toast('已撤销本轮修改'); refreshRun();
+        closeModal(); toast('已撤销本轮修改'); await refreshRun(); await loadTree('');
       } catch (e) { toast('撤销失败：' + e.message); }
     };
   }
@@ -1137,7 +1201,12 @@
       case 'assistant':
         addMessage('agent', ev.text, (state.ready && state.ready.model) || '模型'); break;
       case 'tool':
-        addTool(ev.name || 'tool', ev.detail || ''); break;
+        addTool(ev.name || 'tool', ev.detail || '');
+        if (ev.ok !== false && /^(fs_write|fs_edit|fs_append|patch|fs_mv)$/.test(ev.name || '')) {
+          refreshTreeSoon();
+          refreshRun();
+        }
+        break;
       case 'approval':
         setUuMood('waiting');
         addApproval(ev); break;
@@ -1155,30 +1224,40 @@
       case 'turn': {
         const reason = ev.reason || 'done';
         const stopped = reason === 'cancelled' || reason === 'cancel' || reason === 'cancelled-by-user';
-        state.failed = !(reason === 'done' || stopped);
-        state.lastError = state.failed ? ('结束原因：' + reason) : '';
         setBusy(false);
-        setUuMood(state.failed ? 'error' : (stopped ? 'idle' : 'happy'));
+        if (stopped) {
+          markCancelled();
+        } else if (reason === 'done') {
+          hideFailure();
+          setUuMood('happy');
+        } else {
+          showFailure('结束原因：' + reason);
+        }
         refreshRun();
         break;
       }
       case 'task-started':
         setBusy(true); break;
       case 'task-cancelled':
+        setBusy(false); markCancelled(); break;
       case 'cancel-requested':
-        setBusy(false); break;
+        break;
+      case 'journal':
+        if (ev.kind === 'write/required') {
+          const stage = ev.payload && ev.payload.stage;
+          if (stage === 'prompted') {
+            addSystem('本轮勾选了“必须写入”，但还没有成功修改文件；已自动追加一次写入要求。');
+          } else if (stage === 'unmet') {
+            addSystem('本轮没有完成写入，已按“必须写入”结束。');
+          }
+        }
+        break;
       case 'events-dropped':
         addSystem('事件窗口已向前移动，部分日志未显示。'); break;
       case 'session-switched':
-        $('#messages').textContent = '';
-        state.seq = 0;
-        state.messageCount = 0;
-        state.eventLog = [];
-        state.runview = null;
-        taskTreeCollapsed.clear();
-        $('#mEvents').textContent = '0';
-        updateChain();
-        renderTaskTree();
+        if (ev.session) state.sessions.forEach((s) => { s.current = s.name === ev.session; });
+        resetSessionUi();
+        renderTasks();
         showWelcome();
         break;
       default:
@@ -1242,7 +1321,8 @@
       } else if (['events-dropped', 'turn', 'error', 'task-cancelled'].includes(ev.type)) {
         pending = [];
         if (ev.type === 'error') terminal = 'failed';
-        if (ev.type === 'turn') terminal = !ev.reason || ev.reason === 'done' ? 'done' : /^cancel/.test(ev.reason) ? 'pending' : 'failed';
+        if (ev.type === 'task-cancelled') terminal = 'cancelled';
+        if (ev.type === 'turn') terminal = !ev.reason || ev.reason === 'done' ? 'done' : /^cancel/.test(ev.reason) ? 'cancelled' : 'failed';
       }
     }
     if (state.busy && !terminal && pending.length) pending[0].status = 'active';
@@ -1258,6 +1338,7 @@
       if (['failed', 'error'].includes(value)) return 'failed';
       if (['done', 'completed', 'success'].includes(value)) return 'done';
       if (['running', 'active'].includes(value)) return 'active';
+      if (['cancelled', 'cancel', 'cancelled-by-user'].includes(value)) return 'cancelled';
       return 'pending';
     }
     function node(parent, key, label, status, detail, expandable) {
@@ -1284,7 +1365,7 @@
       button.className = 'task-tree-node'; button.title = detail || label;
       const text = document.createElement('span'); text.textContent = label;
       const badge = document.createElement('small');
-      badge.textContent = {pending:'等待', active:'进行中', done:'完成', failed:'失败'}[status];
+      badge.textContent = {pending:'等待', active:'进行中', done:'完成', failed:'失败', cancelled:'已取消'}[status];
       button.append(text, badge); button.onclick = openRecord;
       row.append(toggle, button); parent.appendChild(row);
       if (expandable) parent.appendChild(children);
@@ -1297,7 +1378,9 @@
       items.forEach(item => node(group, '', item.name, item.status, item.detail, false));
     }
     steps.forEach(s => {
-      const status = s.status === 'paused' && rootStatus === 'failed' ? 'failed' : statusOf(s.status);
+      const status = s.status === 'paused' && rootStatus === 'failed' ? 'failed'
+        : s.status === 'paused' && rootStatus === 'cancelled' ? 'cancelled'
+        : statusOf(s.status);
       branch('step:' + s.id, s.label || s.id, status, s.detail, groups.get(s.id));
     });
     if (loose.length) {
@@ -1313,7 +1396,7 @@
     const icons = {understand:'✓', plan:'✓', edit:'✎', verify:'✓', review:'▤'};
     flow.textContent = '';
     rv.steps.forEach((s, i) => {
-      const status = s.status === 'paused' ? 'active' : s.status;
+      const status = s.status === 'paused' ? (rv.status === 'cancelled' ? 'cancelled' : 'active') : s.status;
       const node = document.createElement('button'); node.className = 'flow-node ' + status;
       node.title = '这一步对应一段执行记录';
       const icon = document.createElement('span'); icon.className = 'node-icon'; icon.textContent = icons[s.id] || '·';
@@ -1322,7 +1405,10 @@
       const sub = document.createElement('span'); sub.textContent = s.detail || '';
       text.appendChild(b); text.appendChild(sub);
       const stateEl = document.createElement('span'); stateEl.className = 'node-state';
-      stateEl.textContent = status === 'done' ? '完成' : status === 'active' ? (s.status === 'paused' ? '暂停' : '进行中') : '等待';
+      stateEl.textContent = status === 'done' ? '完成'
+        : status === 'cancelled' ? '已取消'
+        : status === 'active' ? (s.status === 'paused' ? '暂停' : '进行中')
+        : '等待';
       node.appendChild(icon); node.appendChild(text); node.appendChild(stateEl);
       node.addEventListener('click', openRecord);
       flow.appendChild(node);
@@ -1373,6 +1459,7 @@
   async function send() {
     const input = $('#input'); const text = input.value.trim(); if (!text) return;
     state.lastTask = text;
+    rememberTask(text);
     state.failed = false; hideFailure();
     input.value = '';
     try {

@@ -1551,25 +1551,29 @@ impl Agent {
                         write_required_prompts += 1;
                         // 事件只带 turn/阶段：没有具体调用可归属，路径也不该在这里
                         // 再抄一份（tool/start 已经有原文）。
-                        self.log_event(
-                            "write/required",
-                            Json::obj(vec![
-                                ("turn", Json::from(turn)),
-                                ("stage", Json::from("prompted")),
-                            ]),
-                        )?;
+                        let payload = Json::obj(vec![
+                            ("turn", Json::from(turn)),
+                            ("stage", Json::from("prompted")),
+                        ]);
+                        self.log_event("write/required", payload.clone())?;
+                        hooks.on_event(&Json::obj(vec![
+                            ("kind", Json::from("write/required")),
+                            ("payload", payload),
+                        ]));
                         self.history.push(Message::note(
                             "任务要求修改，但本轮没有任何成功写操作；请使用 fs_append/fs_write/fs_edit 真正修改目标文件。策略拒绝与审批不可用不能绕过，确实无法完成时请明确报告失败。",
                         ));
                         continue;
                     }
-                    self.log_event(
-                        "write/required",
-                        Json::obj(vec![
-                            ("turn", Json::from(turn)),
-                            ("stage", Json::from("unmet")),
-                        ]),
-                    )?;
+                    let payload = Json::obj(vec![
+                        ("turn", Json::from(turn)),
+                        ("stage", Json::from("unmet")),
+                    ]);
+                    self.log_event("write/required", payload.clone())?;
+                    hooks.on_event(&Json::obj(vec![
+                        ("kind", Json::from("write/required")),
+                        ("payload", payload),
+                    ]));
                     return self.finish(turn, "write_required", steps, tool_calls, last_text);
                 }
                 return self.finish(turn, "done", steps, tool_calls, last_text);

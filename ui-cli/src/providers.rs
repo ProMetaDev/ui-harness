@@ -49,6 +49,12 @@ impl Registry {
                 if cmd.is_empty() {
                     return Err(format!("provider {} 没有 cmd", name));
                 }
+                // 旧版 setup（Windows）曾把 canonicalize 的 `\\?\D:\...` 写进 cmd；
+                // 读配置时顺手规范化，避免用户必须手工编辑 JSON。
+                let cmd: Vec<String> = cmd
+                    .into_iter()
+                    .map(|arg| plain_path(Path::new(&arg)).to_string_lossy().to_string())
+                    .collect();
                 let model = spec.str_at("model").unwrap_or("").to_string();
                 let mut env = Vec::new();
                 if let Some(Json::Obj(items)) = spec.get("env").cloned() {
@@ -115,4 +121,33 @@ pub fn default_path(_workspace: &Path) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".ui")
         .join("providers.json")
+}
+
+/// Windows `canonicalize` 会返回 `\\?\D:\...` 的 verbatim 前缀；Node（尤其
+/// Node 24）把它当普通字符串做 realpathSync 时会报 EISDIR。给外部进程的
+/// 路径必须剥掉该前缀；UNC 则还原成 `\\server\share\...`。
+pub fn plain_path(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{}", rest));
+    }
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        return PathBuf::from(rest);
+    }
+    path.to_path_buf()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn setup_paths_do_not_keep_windows_verbatim_prefix() {
+        let drive = plain_path(Path::new(r"\\?\D:\ui\tools\chat_compat.mjs"));
+        assert_eq!(drive, PathBuf::from(r"D:\ui\tools\chat_compat.mjs"));
+        let unc = plain_path(Path::new(r"\\?\UNC\server\share\ui.mjs"));
+        assert_eq!(unc, PathBuf::from(r"\\server\share\ui.mjs"));
+        let normal = Path::new("D:/ui/tools/chat_compat.mjs");
+        assert_eq!(plain_path(normal), normal);
+    }
 }

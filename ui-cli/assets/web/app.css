@@ -537,6 +537,7 @@ button.task-tree-node:hover { color: var(--signal); }
 .task-tree-node span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-tree-node small { flex: none; color: var(--console-muted); font: 9px var(--mono); }
 .task-tree-row.failed .task-tree-node small { color: var(--amber); }
+.task-tree-row.cancelled .task-tree-node small { color: var(--console-muted); }
 .task-tree-row.active .task-tree-node small { color: var(--signal); }
 .task-tree-row.done .task-tree-node small { color: var(--signal); }
 .task-tree-children { margin: 2px 0 5px 18px; padding-left: 8px; border-left: 1px solid var(--console-line); }

@@ -2364,7 +2364,10 @@ fn run_grep(args: &Json, ctx: &Ctx) -> ToolResult {
                 max_hits as usize,
             ) {
                 Ok(body) => {
-                    ToolResult::ok(format!("（本机没有 grep，已退化为字面匹配）\n{}", body))
+                    ToolResult::ok(format!(
+                        "（本机没有外部 grep，已使用内置字面搜索；不是正则，工具仍可用）\n{}",
+                        body
+                    ))
                 }
                 Err(e) => ToolResult::err(e),
             }
