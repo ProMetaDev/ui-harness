@@ -1230,6 +1230,9 @@ impl Agent {
         // 不可用、执行失败都不会走到这里，`proc.exec` 也不冒充文件写。
         let mut wrote_this_turn = false;
         let mut write_required_prompts = 0usize;
+        let mut search_counts: std::collections::HashMap<String, usize> =
+            std::collections::HashMap::new();
+        let mut budget_warned = false;
 
         loop {
             if self.active_cancel.is_cancelled() {
@@ -1248,6 +1251,15 @@ impl Agent {
                     ]),
                 )?;
                 return Err(AgentError::Budget(e));
+            }
+            if !budget_warned && self.budget.limits.tokens > 0 {
+                let used = self.budget.used(Dim::Tokens);
+                if used >= self.budget.limits.tokens as f64 * 0.85 {
+                    budget_warned = true;
+                    self.history.push(Message::note(
+                        "token 预算已使用超过 85%。请停止继续搜索/读取无关文件，立即完成必要修改并给出最终答复；不要把预算耗在重复探测上。",
+                    ));
+                }
             }
 
             // 历史超阈值就折叠一次，并且记账：前端能看见「折叠了多少」。
@@ -1613,6 +1625,31 @@ impl Agent {
                     )));
                     continue;
                 }
+                if matches!(call.name.as_str(), "fs_search" | "grep") {
+                    if let Some(pattern) = call.args.str_at("pattern") {
+                        let key = format!("{}\u{1f}{}", call.name, pattern);
+                        let count = search_counts.entry(key).or_insert(0);
+                        *count += 1;
+                        if *count >= 3 {
+                            let payload = Json::obj(vec![
+                                ("turn", Json::from(turn)),
+                                ("tool", Json::from(call.name.as_str())),
+                                ("count", Json::from(*count as u64)),
+                                ("action", Json::from("search-skipped")),
+                            ]);
+                            self.log_event("tool/loop", payload.clone())?;
+                            hooks.on_event(&Json::obj(vec![
+                                ("kind", Json::from("tool/loop")),
+                                ("payload", payload),
+                            ]));
+                            self.history.push(Message::note(format!(
+                                "同一搜索查询（{}）已重复 {} 次，即使参数略有不同也不会再产出新信息；请停止重复搜索，基于已有候选直接读取或修改文件。",
+                                call.name, *count
+                            )));
+                            continue;
+                        }
+                    }
+                }
                 // 写操作前留基线：没有它，review/revert 只能靠用户记得先手动
                 // checkpoint。只做一次；失败要显式留一条 checkpoint/error，
                 // 不能假装自动基线已经存在。
@@ -1657,6 +1694,9 @@ impl Agent {
                 last_tool_ok = Some(result.ok);
                 if self.require_write && result.ok && self.successful_write_effect(call, &name) {
                     wrote_this_turn = true;
+                }
+                if result.ok && self.successful_write_effect(call, &name) {
+                    search_counts.clear();
                 }
                 // 来源判定必须赶在展示 Hook 前面：Web 的全文、摘要与 SSE 都
                 // 从这里出去，Journal 扣留不能替 Hub 兜住已经发走的原文。
@@ -2501,6 +2541,61 @@ mod tests {
             events
                 .iter()
                 .filter(|event| event.str_at("kind") == Some("tool/loop"))
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn repeated_search_query_is_skipped_even_with_different_limits() {
+        let ws = workspace("search-loop");
+        std::fs::write(ws.join("a.txt"), "hello\n").unwrap();
+        let journal = Journal::open(ws.join(".ui").join("journal.jsonl")).unwrap();
+        let search = |limit: u64| {
+            Json::obj(vec![
+                ("name", Json::from("fs_search")),
+                (
+                    "args",
+                    Json::obj(vec![
+                        ("pattern", Json::from("hello")),
+                        ("maxResults", Json::from(limit)),
+                    ]),
+                ),
+            ])
+        };
+        let step = |n: u64| {
+            Json::obj(vec![
+                ("content", Json::from("search")),
+                ("toolCalls", Json::Arr(vec![search(n)])),
+            ])
+        };
+        let script = Json::obj(vec![
+            ("model", Json::from("scripted")),
+            (
+                "steps",
+                Json::Arr(vec![
+                    step(1),
+                    step(2),
+                    step(3),
+                    step(4),
+                    Json::obj(vec![("content", Json::from("done"))]),
+                ]),
+            ),
+        ]);
+        let mut agent = Agent::new(journal, model(&script), ws.clone(), Limits::default());
+        let report = agent.run_turn("search once", &mut NullHooks).unwrap();
+        assert_eq!(report.reason, "done");
+        assert_eq!(report.tool_calls, 2, "third/fourth same query must be skipped");
+        let (events, corrupt) =
+            Journal::read(&ws.join(".ui").join("journal.jsonl")).unwrap();
+        assert!(corrupt.is_none());
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| {
+                    event.str_at("kind") == Some("tool/loop")
+                        && event.str_at("action") == Some("search-skipped")
+                })
                 .count(),
             2
         );

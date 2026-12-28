@@ -257,6 +257,7 @@
       ]);
       state.meta = meta; state.ready = ready;
       state.budget = Number(ready.budget) || 0;
+      const mt = $('#maxTokens'); if (mt && state.budget > 0) mt.value = state.budget;
       updateBudget();
       state.sessions = (sessions && sessions.sessions) || [];
       const name = basename(meta.workspace);
@@ -882,6 +883,11 @@
     try {
       const [st, cps, rv] = await Promise.all([json('/api/state'), json('/api/checkpoints'), json('/api/runview')]);
       state.runview = rv;
+      if (Number(st.maxTokens) > 0) {
+        state.budget = Number(st.maxTokens);
+        const mt = $('#maxTokens'); if (mt) mt.value = state.budget;
+        updateBudget();
+      }
       state.busy = !!st.busy;
       updateChain();
       $('#stopBtn').disabled = !st.busy;
@@ -1490,6 +1496,26 @@
         await json('/api/runconfig', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({maxSteps:n})});
         toast('最大步数已设为 ' + n + '，下一轮生效');
       } catch (e) { toast('设置失败：' + e.message); }
+    });
+  }
+  const maxTokens = $('#maxTokens');
+  if (maxTokens) {
+    maxTokens.addEventListener('change', async () => {
+      const n = Number(maxTokens.value);
+      if (!Number.isFinite(n) || n < 1000 || n > 5000000) {
+        toast('token 预算应在 1000–5000000');
+        maxTokens.value = state.budget || 200000;
+        return;
+      }
+      try {
+        await json('/api/runconfig', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({maxTokens:n})});
+        state.budget = n;
+        updateBudget();
+        toast('token 预算已设为 ' + n + '，下一轮生效');
+      } catch (e) {
+        maxTokens.value = state.budget || 200000;
+        toast('设置失败：' + e.message);
+      }
     });
   }
   const requireWrite = $('#requireWrite');

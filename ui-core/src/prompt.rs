@@ -120,6 +120,45 @@ pub fn inspect_environment(workspace: &Path) -> Env {    let mut warnings = Vec:
         "工具里的相对路径一律相对 workspace 解析；不要把 workspace 目录名再拼进路径。"
             .to_string(),
     );
+    // 项目测试入口：只做保守探测，不替模型猜一个不存在的命令。
+    let venv_python = [".venv", "venv", "env", ".virtualenv"]
+        .iter()
+        .map(|name| {
+            let root = workspace.join(name);
+            if cfg!(windows) {
+                root.join("Scripts").join("python.exe")
+            } else {
+                root.join("bin").join("python")
+            }
+        })
+        .find(|p| p.is_file());
+    if let Some(py) = &venv_python {
+        notes.push(format!(
+            "project python venv: {}（项目测试优先用它，不要只用系统 Python）",
+            py.display()
+        ));
+    }
+    if let Ok(py) = std::env::var("UI_TEST_PYTHON") {
+        let py = py.trim();
+        if !py.is_empty() {
+            notes.push(format!("project python: {}（由 UI_TEST_PYTHON 指定）", py));
+        }
+    }
+    let python_tests = ["pyproject.toml", "pytest.ini", "tox.ini", "setup.cfg"]
+        .iter()
+        .any(|name| workspace.join(name).is_file());
+    if python_tests {
+        notes.push(
+            "project python 测试线索：可先试 `python -m pytest`（使用上面的项目解释器）；系统 Python 缺模块不等于项目测试失败。"
+                .to_string(),
+        );
+    }
+    if workspace.join("package.json").is_file() {
+        notes.push("project node 测试线索：查看 package.json 的 scripts.test，再运行对应的测试命令。".to_string());
+    }
+    if workspace.join("Cargo.toml").is_file() {
+        notes.push("project rust 测试线索：`cargo test`。".to_string());
+    }
 
     Env {
         os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),

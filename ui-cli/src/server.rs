@@ -115,8 +115,11 @@ struct Hub {
     mode: Mutex<ui_core::Mode>,
     /// 下一轮的最大步数覆盖；None = 使用启动参数
     run_max_steps: Mutex<Option<usize>>,
-    /// 启动时的 max_steps / require_write / provider，用于 null / 0 恢复基线。
+    /// 下一轮 token 预算覆盖；None = 使用启动参数
+    run_max_tokens: Mutex<Option<u64>>,
+    /// 启动时的 max_steps / max_tokens / require_write / provider，用于 null / 0 恢复基线。
     max_steps_base: Mutex<usize>,
+    max_tokens_base: Mutex<Option<u64>>,
     require_write_base: Mutex<bool>,
     provider_base: Mutex<Option<String>>,
     /// 启动时捕获的完整工具集（含插件/MCP），用于每轮恢复后再过滤。
@@ -1581,6 +1584,7 @@ pub fn serve(
     let mut hub0 = Hub::default();
     hub0.tools_base = Mutex::new(agent.tools.clone());
     hub0.max_steps_base = Mutex::new(agent.max_steps);
+    hub0.max_tokens_base = Mutex::new(Some(agent.budget.limits.tokens));
     hub0.require_write_base = Mutex::new(agent.require_write);
     hub0.provider_base = Mutex::new(Some(agent.model.name().to_string()));
     hub0.bench = bench.map(str::to_string);
@@ -1782,6 +1786,12 @@ pub fn serve(
                     .lock()
                     .unwrap()
                     .unwrap_or_else(|| *hub.max_steps_base.lock().unwrap());
+                agent.budget.limits.tokens = hub
+                    .run_max_tokens
+                    .lock()
+                    .unwrap()
+                    .or_else(|| *hub.max_tokens_base.lock().unwrap())
+                    .unwrap_or(agent.budget.limits.tokens);
                 // 每轮从启动基线恢复，再按页面选择过滤；插件/MCP 工具也在
                 // 基线里，不能因一次过滤永久丢失。
                 agent.tools = hub.tools_base.lock().unwrap().clone();
@@ -3567,6 +3577,15 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                         .unwrap_or(Json::Null),
                 ),
                 (
+                    "maxTokens",
+                    hub.run_max_tokens
+                        .lock()
+                        .unwrap()
+                        .or_else(|| *hub.max_tokens_base.lock().unwrap())
+                        .map(Json::from)
+                        .unwrap_or(Json::Null),
+                ),
+                (
                     "actor",
                     actor
                         .as_ref()
@@ -3622,15 +3641,26 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
         ("POST", "/api/runconfig") => {
             let value = json::parse(body.trim()).unwrap_or(Json::Null);
             let has_max = value.get("maxSteps").is_some();
+            let has_max_tokens = value.get("maxTokens").is_some();
             let has_tools = value.get("tools").is_some();
             let has_provider = value.get("provider").is_some();
             let has_require_write = value.get("requireWrite").is_some();
-            if !has_max && !has_tools && !has_provider && !has_require_write {
+            if !has_max && !has_max_tokens && !has_tools && !has_provider && !has_require_write {
                 return json_response_status(
                     &mut stream,
                     "400 Bad Request",
-                    "{\"ok\":false,\"error\":\"expected maxSteps, tools, provider and/or requireWrite\"}",
+                    "{\"ok\":false,\"error\":\"expected maxSteps, maxTokens, tools, provider and/or requireWrite\"}",
                 );
+            }
+            if has_max_tokens {
+                match value.get("maxTokens") {
+                    Some(Json::Null) => *hub.run_max_tokens.lock().unwrap() = None,
+                    Some(_) => {
+                        let n = value.u64_at("maxTokens").unwrap_or(0);
+                        *hub.run_max_tokens.lock().unwrap() = if n == 0 { None } else { Some(n) };
+                    }
+                    None => {}
+                }
             }
             if has_max {
                 let n = value.u64_at("maxSteps").unwrap_or(0);
@@ -3714,6 +3744,11 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                 }
             }
             let max = *hub.run_max_steps.lock().unwrap();
+            let max_tokens = hub
+                .run_max_tokens
+                .lock()
+                .unwrap()
+                .or_else(|| *hub.max_tokens_base.lock().unwrap());
             let tools = hub.run_tools.lock().unwrap().clone();
             let provider = hub.run_provider.lock().unwrap().clone();
             let require_write = *hub.run_require_write.lock().unwrap();
@@ -3730,6 +3765,10 @@ fn handle(mut stream: TcpStream, hub: Arc<Hub>, task_tx: Sender<WebTask>) -> std
                     (
                         "maxSteps",
                         max.map(Json::from).unwrap_or(Json::Null),
+                    ),
+                    (
+                        "maxTokens",
+                        max_tokens.map(Json::from).unwrap_or(Json::Null),
                     ),
                     (
                         "requireWrite",
@@ -5869,6 +5908,21 @@ mod tests {
             base.str_at("id"),
             "pre-review/pre-revert/pre-restore 不能冒充审阅基线"
         );
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn runconfig_accepts_max_tokens_and_state_reports_it() {
+        let ws = temp_workspace("runconfig-max-tokens");
+        let hub = hub_for(&ws);
+        let (head, body) = http_post(hub.clone(), "/api/runconfig", "{\"maxTokens\":400000}");
+        assert!(head.contains("200 OK"), "{} {}", head, body);
+        let out = ui_core::json::parse(body.trim()).unwrap();
+        assert_eq!(out.u64_at("maxTokens"), Some(400000));
+        let (head, body) = http_get(hub, "/api/state");
+        assert!(head.contains("200 OK"), "{}", head);
+        let state = ui_core::json::parse(body.trim()).unwrap();
+        assert_eq!(state.u64_at("maxTokens"), Some(400000));
         let _ = std::fs::remove_dir_all(&ws);
     }
 
