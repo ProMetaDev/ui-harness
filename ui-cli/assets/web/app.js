@@ -842,6 +842,8 @@
   }
   function showFailure(message) {
     state.failed = true;
+    // 任务已经结束；否则 updateChain 会继续用 state.busy 把链状态显示成 LIVE。
+    state.busy = false;
     updateChain();
     setUuMood('error');
     state.lastError = message || '任务没有完成';

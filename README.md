@@ -7,15 +7,16 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 
 ---
 
-> **当前版本 0.5.19：修复 CI 的 Windows 产物启动崩溃。**
+> **当前版本 0.5.20：任务失败后 HASH CHAIN 不再停在 LIVE。**
 > 这是 prerelease，不是 1.0；1.0 准入条件见 [docs/34](docs/34-versioning.md)。
-> 0.5.19 固定 Rust 1.100.1，并在真实 Windows 上启动 Ubuntu 交叉编译的 `ui.exe`；详见 [docs/91](docs/91-v0.5.19.md)。本次无产品功能变更。
+> 0.5.20 修复真实 Chrome 自测发现的任务失败后链状态停在 `LIVE`；详见 [docs/92](docs/92-v0.5.20.md)。
+> 0.5.19 固定 Rust 1.100.1，并在真实 Windows 上启动 Ubuntu 交叉编译的 `ui.exe`；详见 [docs/91](docs/91-v0.5.19.md)。
 > 0.5.18 修复取消工具仍显示失败、`ui setup` 粘贴带引号路径，以及 docs/56 重号；详见 [docs/90](docs/90-v0.5.18.md)。
 > 0.5.17 修复任务失败被误显示为 HASH CHAIN ERROR、取消后链状态残留、主题/mascot 跨端口和 API key 隐藏输入；详见 [docs/88](docs/88-v0.5.17.md)。
 > 0.5.16 增加页面内 token 预算 / `maxTokens`、重复搜索查询收敛、85% 预算提醒和项目 pytest/venv 环境提示；详见 [docs/87](docs/87-v0.5.16.md)。
 > 0.5.15 修复 Windows `ui setup` 的 `\\?\` 适配器路径 EISDIR、旧 provider 配置兼容、工作台会话/文件树/审阅/取消状态同步和写要求事件显示；详见 [docs/86](docs/86-v0.5.15.md)。
 > 0.5.14 修复四轮评审的 2 项 P0、3 项 P1；详见 [docs/84](docs/84-v0.5.14.md)。
-> 最近公开 tag：`v0.5.19`。完整版本履历见 [CHANGELOG.md](CHANGELOG.md)，设计笔记索引见 [docs/README.md](docs/README.md)。
+> 最近公开 tag：`v0.5.20`。完整版本履历见 [CHANGELOG.md](CHANGELOG.md)，设计笔记索引见 [docs/README.md](docs/README.md)。
 
 ## 它解决什么问题
 
@@ -41,8 +42,8 @@ Rust 内核，零第三方依赖；网页端、背景板、字体全部随单二
 ### Windows x86_64
 
 ```powershell
-Expand-Archive .\ui-0.5.19-windows-x86_64.zip .\ui
-cd .\ui\ui-0.5.19-windows-x86_64
+Expand-Archive .\ui-0.5.20-windows-x86_64.zip .\ui
+cd .\ui\ui-0.5.20-windows-x86_64
 .\ui.exe --version
 .\ui.exe doctor
 ```
@@ -51,8 +52,8 @@ cd .\ui\ui-0.5.19-windows-x86_64
 
 ```bash
 sha256sum -c SHA256SUMS
-tar -xzf ui-0.5.19-linux-x86_64.tar.gz
-cd ui-0.5.19-linux-x86_64
+tar -xzf ui-0.5.20-linux-x86_64.tar.gz
+cd ui-0.5.20-linux-x86_64
 ./ui --version
 ./ui doctor
 ```
@@ -106,7 +107,7 @@ bash tools/debug.sh       # 门禁：构建 + 端到端 + 攻击场景 + 跨平�
 
 ```
 $ ui --version
-ui 0.5.19 (commit <当前 commit>, built <构建日期>)
+ui 0.5.20 (commit <当前 commit>, built <构建日期>)
 ```
 
 网页端（四个工作台：对话 / 工作区 / 能力 / 实验室）：
@@ -322,7 +323,7 @@ bash tools/soak_status.sh /tmp/ui-soak-long-state.json
 
 ## 状态与许可
 
-- **0.5.19**（prerelease；当前主线）· 测试与门禁由 `bash tools/test.sh` / `bash tools/debug.sh` 实跑给出 · CI 在 Linux 与 Windows 交叉编译、Windows 运行时上每推必跑。
+- **0.5.20**（prerelease；当前主线）· 测试与门禁由 `bash tools/test.sh` / `bash tools/debug.sh` 实跑给出 · CI 在 Linux 与 Windows 交叉编译、Windows 运行时上每推必跑。
 - 原型：能运行、有发布包（`bash tools/release.sh` 产出 tar.gz + sha256 并自解压校验）。
   Linux 有读侧最小根（隐私路径遮罩）与 Landlock（写入限制在工作区与 /tmp），Windows 有 Job Object（进程树/内存/进程数上限），
   但 **Windows 没有文件读写隔离**；整体尚未经过第三方评审。
