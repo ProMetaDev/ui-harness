@@ -19,7 +19,7 @@ mod term;
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use ui_core::agent::{resume, Agent, ApprovalRequest, ApprovalResponse, ApprovalScope, Hooks};
 use ui_core::budget::Limits;
@@ -1583,6 +1583,56 @@ fn ask(prompt: &str, default: &str) -> Result<String, String> {
     }
 }
 
+#[cfg(unix)]
+fn set_echo(on: bool) {
+    let _ = std::process::Command::new("stty")
+        .arg(if on { "echo" } else { "-echo" })
+        .stdin(std::process::Stdio::inherit())
+        .status();
+}
+
+#[cfg(windows)]
+fn set_echo(on: bool) {
+    use std::os::windows::io::AsRawHandle;
+    type Handle = *mut std::ffi::c_void;
+    extern "system" {
+        fn GetConsoleMode(handle: Handle, mode: *mut u32) -> i32;
+        fn SetConsoleMode(handle: Handle, mode: u32) -> i32;
+    }
+    let handle = io::stdin().as_raw_handle() as Handle;
+    let mut mode = 0u32;
+    unsafe {
+        if GetConsoleMode(handle, &mut mode) == 0 {
+            return;
+        }
+        let next = if on { mode | 0x0004 } else { mode & !0x0004 };
+        let _ = SetConsoleMode(handle, next);
+    }
+}
+
+/// API key 输入：交互式终端关闭回显；管道/测试输入维持普通读取。
+fn ask_secret(prompt: &str) -> Result<String, String> {
+    print!("{}: ", prompt);
+    let _ = io::stdout().flush();
+    let terminal = io::stdin().is_terminal();
+    if terminal {
+        set_echo(false);
+    }
+    let mut line = String::new();
+    let read = io::stdin().read_line(&mut line);
+    if terminal {
+        set_echo(true);
+        println!();
+    }
+    read.map_err(|e| format!("读取输入失败: {}", e))?;
+    let value = line.trim();
+    if value.is_empty() {
+        Err("api_key 不能为空".to_string())
+    } else {
+        Ok(value.to_string())
+    }
+}
+
 fn cmd_setup(args: &Args) -> Result<i32, String> {
     let ws = workspace(args);
     let path = args
@@ -1604,10 +1654,7 @@ fn cmd_setup(args: &Args) -> Result<i32, String> {
     if model.is_empty() {
         return Err("model 不能为空".to_string());
     }
-    let key = ask("api_key（输入会回显；仅写入本机配置）", "")?;
-    if key.is_empty() {
-        return Err("api_key 不能为空".to_string());
-    }
+    let key = ask_secret("api_key（隐藏输入；仅写入本机配置）")?;
     // 发布包把 tools/chat_compat.mjs 放在可执行文件旁；优先用它，避免用户在
     // 独立业务目录运行 `ui setup` 时找不到仓库里的相对路径。
     let default_adapter = std::env::current_exe()
