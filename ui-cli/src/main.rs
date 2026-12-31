@@ -1633,6 +1633,19 @@ fn ask_secret(prompt: &str) -> Result<String, String> {
     }
 }
 
+fn unquote_path(value: &str) -> String {
+    let trimmed = value.trim();
+    if trimmed.len() >= 2 {
+        let bytes = trimmed.as_bytes();
+        if (bytes[0] == b'"' && bytes[bytes.len() - 1] == b'"')
+            || (bytes[0] == b'\'' && bytes[bytes.len() - 1] == b'\'')
+        {
+            return trimmed[1..trimmed.len() - 1].trim().to_string();
+        }
+    }
+    trimmed.to_string()
+}
+
 fn cmd_setup(args: &Args) -> Result<i32, String> {
     let ws = workspace(args);
     let path = args
@@ -1663,7 +1676,7 @@ fn cmd_setup(args: &Args) -> Result<i32, String> {
         .filter(|p| p.is_file())
         .map(|p| providers::plain_path(&p).to_string_lossy().to_string())
         .unwrap_or_else(|| "tools/chat_compat.mjs".to_string());
-    let adapter = ask("适配器脚本（Node）", &default_adapter)?;
+    let adapter = unquote_path(&ask("适配器脚本（Node）", &default_adapter)?);
     let adapter_abs = std::fs::canonicalize(&adapter)
         .map(|p| providers::plain_path(&p).to_string_lossy().to_string())
         .unwrap_or(adapter.clone());

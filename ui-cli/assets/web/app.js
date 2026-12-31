@@ -1337,7 +1337,8 @@
           item = {name:ev.name || 'tool', step: ev.step};
           (phase && groups.has(phase) ? groups.get(phase) : loose).push(item);
         }
-        item.status = ev.ok === false ? 'failed' : ev.ok === true ? 'done' : 'pending';
+        const cancelledTool = ev.ok === false && /cancel|取消/i.test(ev.detail || '');
+        item.status = cancelledTool ? 'cancelled' : ev.ok === false ? 'failed' : ev.ok === true ? 'done' : 'pending';
         item.detail = ev.detail || '';
       } else if (['events-dropped', 'turn', 'error', 'task-cancelled'].includes(ev.type)) {
         pending = [];

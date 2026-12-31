@@ -111,7 +111,7 @@
 
 | 旧编号 / 主题 | 新文件名 | 为什么动它 |
 |---|---|---|
-| 32 · 文档安全编辑 | `56-doc-safe-edit-skill.md` | 与核心文档 `32-auditable-memory-theory.md` 重号 |
+| 32 · 文档安全编辑 | `89-doc-safe-edit-skill.md` | 原为 `32`，先改到 `56` 后又与 `56-real-repos.md` 重号，0.5.18 改到 `89` |
 | 33 · Word 安全编辑 | `57-docx-safe-edit.md` | 与核心文档 `33-review-response.md` 重号 |
 
 **不动的两份**：`32-auditable-memory-theory.md`（记忆理论，`docs/31` 与评审回应都按 32 引用）
