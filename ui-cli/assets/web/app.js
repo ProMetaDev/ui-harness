@@ -28,6 +28,15 @@
     try { localStorage.setItem('ui-tour-seen', '1'); } catch (_) {}
     try { document.cookie = 'ui-tour-seen=1; Path=/; Max-Age=31536000; SameSite=Lax'; } catch (_) {}
   }
+  function readPref(name, fallback) {
+    try { const value = localStorage.getItem(name); if (value) return value; } catch (_) {}
+    const hit = document.cookie.split('; ').find((c) => c.startsWith(name + '='));
+    return hit ? decodeURIComponent(hit.slice(name.length + 1)) : fallback;
+  }
+  function writePref(name, value) {
+    try { localStorage.setItem(name, value); } catch (_) {}
+    try { document.cookie = name + '=' + encodeURIComponent(value) + '; Path=/; Max-Age=31536000; SameSite=Lax'; } catch (_) {}
+  }
   function rememberTask(text) {
     try { localStorage.setItem('ui-last-task', text || ''); } catch (_) {}
   }
@@ -49,7 +58,7 @@
     themePref = pref || 'auto';
     const dark = themePref === 'dark' || (themePref === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    localStorage.setItem('ui-theme', themePref);
+    writePref('ui-theme', themePref);
     const label = {auto: '自动', light: '明亮', dark: '暗色'}[themePref] || '自动';
     const menu = $('#menuThemeLabel'); if (menu) menu.textContent = label;
     const btn = $('#themeBtn'); if (btn) btn.title = '外观：' + label;
@@ -62,7 +71,7 @@
   function applyMascot(value) {
     const on = value !== 'off';
     document.documentElement.dataset.mascot = on ? 'on' : 'off';
-    localStorage.setItem('ui-mascot', on ? 'on' : 'off');
+    writePref('ui-mascot', on ? 'on' : 'off');
     const b = $('#menuMascot b'); if (b) b.textContent = on ? '开' : '关';
   }
   function toggleMascot() {
@@ -105,9 +114,10 @@
         blocks.appendChild(b);
       });
     }
+    // HASH CHAIN 只描述日志链本身；任务失败不是链损坏。避免把 task error 误报成
+    // HASH CHAIN ERROR，和记录页“已验证”互相矛盾。
     let status = state.chainOk ? 'VERIFIED' : 'PENDING';
-    if (state.failed) status = 'ERROR';
-    else if (state.busy) status = 'LIVE';
+    if (state.busy) status = 'LIVE';
     const el = $('#chainStatus');
     if (el) { el.textContent = status; el.className = 'chain-status ' + status.toLowerCase(); }
     const count = $('#chainCount'); if (count) count.textContent = events.length + ' EVENTS';
@@ -828,6 +838,7 @@
     if (dot) dot.className = 'dot cancelled';
     if (txt) txt.textContent = '已取消';
     setUuMood('idle');
+    updateChain();
   }
   function showFailure(message) {
     state.failed = true;
@@ -1256,6 +1267,10 @@
           } else if (stage === 'unmet') {
             addSystem('本轮没有完成写入，已按“必须写入”结束。');
           }
+        } else if (ev.kind === 'tool/loop') {
+          const p = ev.payload || {};
+          const action = p.action === 'search-skipped' ? '相同搜索查询' : '相同工具调用';
+          addSystem('已跳过重复调用：' + action + ' ' + (p.tool || '') + ' ×' + (p.count || ''));
         }
         break;
       case 'events-dropped':
@@ -1704,8 +1719,8 @@
     const m = $('#settingsMenu');
     if (m && !m.hidden && !m.contains(e.target) && e.target !== $('#settingsBtn') && !$('#settingsBtn').contains(e.target)) m.hidden = true;
   });
-  applyTheme(localStorage.getItem('ui-theme') || 'auto');
-  applyMascot(localStorage.getItem('ui-mascot') || 'on');
+  applyTheme(readPref('ui-theme', 'auto'));
+  applyMascot(readPref('ui-mascot', 'on'));
   if (window.matchMedia) {
     matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (themePref === 'auto') applyTheme('auto'); });
   }
