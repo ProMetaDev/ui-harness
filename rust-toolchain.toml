@@ -1,0 +1,5 @@
+[toolchain]
+# 1.101.0 的 windows-gnu 交叉产物在真实 Windows 上启动即 0xc0000005（0.5.15–0.5.18
+# 的 CI 包均受影响）。0.5.14 用 1.100.1 的产物正常。升级前先在真实 Windows 上
+# 跑 cross 产物；不要只看 native windows-runtime。
+channel = "1.100.1"
